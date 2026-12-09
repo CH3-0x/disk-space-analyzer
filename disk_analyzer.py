@@ -1,7 +1,4 @@
 #!/usr/bin/env python3
-"""Disk Space Analyzer: a bilingual (English / Arabic) desktop app that finds the largest files and folders.
-Scans in the background, suggests clean-ups, finds duplicates and deletes to the trash or permanently."""
-
 from __future__ import annotations
 
 import csv
@@ -44,7 +41,7 @@ GB = 1024 ** 3
 DAY = 86400
 
 TOP_N = 100
-KEEP_N = 300  # extra rows kept to backfill the table after deletions
+KEEP_N = 300
 UI_POLL_MS = 100
 PROGRESS_INTERVAL = 0.15
 SNAPSHOT_INTERVAL = 1.5
@@ -58,7 +55,7 @@ OLD_FILE_AGE = 730 * DAY
 STALE_MIN = 1 * GB
 STALE_AGE = 365 * DAY
 LOG_MIN = 50 * MB
-HISTORY_MIN = 100 * MB  # smallest folder stored for the growth comparison
+HISTORY_MIN = 100 * MB
 GROWTH_MIN = 50 * MB
 
 IS_WIN = sys.platform.startswith("win")
@@ -72,7 +69,6 @@ _ATTR_SPARSE_OR_COMPRESSED = 0x200 | 0x800
 _ATTR_CLOUD_PLACEHOLDER = 0x1000 | 0x40000 | 0x400000
 
 
-# key: (Arabic, English)
 STRINGS: dict[str, tuple[str, str]] = {
     "app_title": ("محلل مساحة التخزين", "Disk Space Analyzer"),
     "scope": ("نطاق الفحص (المتاح / الإجمالي)", "Scan target (free / total)"),
@@ -499,11 +495,9 @@ INSTALLER_EXTS = {"exe", "msi", "msix", "appx", "iso"}
 DUMP_EXTS = {"dmp", "mdmp", "hdmp"}
 LOG_EXTS = {"log", "etl"}
 
-# cache folders: contents are emptied, the folder itself is kept
 CACHE_DIR_NAMES = {"cache", "caches", "code cache", "gpucache", "cache2", "shadercache", "dawncache",
                    "grshadercache", "graphitedawncache", "inetcache", "crashdumps", "d3dscache",
                    "temp", "tmp"}
-# developer artefacts: regenerable, removed as a whole
 DEV_DIR_NAMES = {"node_modules", "__pycache__", ".gradle", ".pytest_cache", ".mypy_cache", ".ruff_cache",
                  ".next", ".nuxt", ".tox", ".parcel-cache", ".turbo", ".angular", ".dart_tool"}
 JUNK_DIRS = {**{n: "cache" for n in CACHE_DIR_NAMES}, **{n: "dev" for n in DEV_DIR_NAMES}}
@@ -633,7 +627,6 @@ def _natural_key(text: str) -> list:
     return [int(part) if part.isdigit() else part for part in re.split(r"(\d+)", str(text).replace(",", ""))]
 
 
-# Tk lays text out LTR: mixed Arabic uses RtlText (per-direction labels) or rtl() bidi marks in native dialogs.
 
 _ARABIC_RE = re.compile(r"[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff\ufb50-\ufdff\ufe70-\ufeff]")
 _LTR_RE = re.compile(r"[0-9A-Za-z]")
@@ -745,7 +738,6 @@ def _install_bidi_layer() -> None:
 
 
 _install_bidi_layer()
-# what RtlText hands to labels whose text is already in visual form (only the Linux layer knows this flag)
 _VISUAL_DONE = {"bidi_done": True} if _BIDI is not None else {}
 
 
@@ -843,7 +835,7 @@ def _with_aliases(paths: list[str]) -> list[str]:
 BLOCKED_PATHS, SENSITIVE_PATHS = _build_protected_lists()
 HOME_PATHS = _with_aliases([os.path.expanduser("~")])
 TEMP_PATHS = _with_aliases([tempfile.gettempdir()])
-_USERS_DIR = os.path.dirname(os.path.abspath(os.path.expanduser("~")))  # C:\Users, /Users, /home
+_USERS_DIR = os.path.dirname(os.path.abspath(os.path.expanduser("~")))
 USERS_PATHS = [] if os.path.dirname(_USERS_DIR) == _USERS_DIR else _with_aliases([_USERS_DIR])
 if not IS_WIN and "/home" not in USERS_PATHS:
     USERS_PATHS += _with_aliases(["/home"])  # e.g. as root (home /root): the users' folders stay protected
@@ -942,7 +934,7 @@ def _check_one(p: str) -> tuple[str, str]:
     return SAFE, ""
 
 
-@functools.lru_cache(maxsize=8192)  # the table re-checks the same paths on every refresh
+@functools.lru_cache(maxsize=8192)
 def check_path_safety(path: str) -> tuple[str, str]:
     """Return (SAFE | WARN | BLOCK, reason translation key) — the strictest over every alias."""
     return max((_check_one(p) for p in _path_forms(path)), key=lambda result: _SEVERITY[result[0]])
@@ -950,7 +942,6 @@ def check_path_safety(path: str) -> tuple[str, str]:
 
 _VM_DISK_EXTS = {"vmdk", "vdi", "vhd", "vhdx", "qcow2"}
 _CLOUD_DIR = re.compile(r"/(onedrive( - [^/]+)?|dropbox|google drive|icloud ?drive)(/|$)")
-# (key, test on the lower-cased "/" path, lower-cased name, is_dir); the first match wins
 KNOWN_ITEMS = [
     ("windows_old", lambda p, n, d: d and n == "windows.old"),
     ("win_upgrade", lambda p, n, d: d and n in ("$windows.~bt", "$windows.~ws")),
@@ -1055,7 +1046,6 @@ def load_history(root: str) -> dict | None:
 
 
 def save_history(root: str, folders: dict[str, int]) -> None:
-    # drop malformed entries so a corrupt file never breaks a scan
     data = {k: v for k, v in _read_json("history.json").items()
             if isinstance(v, dict) and isinstance(v.get("time", 0), (int, float))}
     data[_norm(root)] = {"time": time.time(), "folders": folders}
@@ -1120,10 +1110,10 @@ class _Frame:
         self.path, self.name, self.it = path, name, it
         self.size = self.files = 0
         self.newest = 0.0
-        self.children: list = []  # treemap node: [size, name, children | None]
-        self.junk = junk           # "cache" / "dev" when this is the outermost junk folder
+        self.children: list = []
+        self.junk = junk
         self.in_junk = in_junk
-        self.no_dup = no_dup       # inside a program, repository or junk folder: not a duplicate candidate
+        self.no_dup = no_dup
 
 
 class ScanWorker(threading.Thread):
@@ -1224,7 +1214,7 @@ class ScanWorker(threading.Thread):
                 used_bytes = shutil.disk_usage(root).used or None
             except OSError:
                 pass
-        if used_bytes:  # coarser treemap on whole drives keeps memory small
+        if used_bytes:
             self.node_min = max(NODE_MIN, used_bytes // 40000)
 
         first = self._open(root, os.path.basename(root) or root, None, False, _dup_excluded(root))
@@ -1314,7 +1304,6 @@ class ScanWorker(threading.Thread):
             if (ext in DUMP_EXTS or (ext in LOG_EXTS and size >= LOG_MIN)) and _diagnostic_place(path):
                 _bounded_push(self.dumps, item)
 
-        # stopped early: close the open folders so partial sizes are kept
         while stack:
             self._close(stack)
 
@@ -1417,7 +1406,7 @@ def duplicate_worker(candidates: dict[int, list[str]], out_q: queue.Queue, stop_
                             continue
                         inode = (st.st_dev, st.st_ino)
                         if st.st_ino and inode in inodes:
-                            continue  # same file reached through a hard link
+                            continue
                         inodes.add(inode)
                         birth = getattr(st, "st_birthtime", None) or (st.st_ctime if IS_WIN else st.st_mtime)
                         files.append((path, st.st_mtime, birth))
@@ -1551,7 +1540,7 @@ def trash_may_be_permanent(path: str, size: int) -> bool:
     try:
         if ctypes.windll.kernel32.GetDriveTypeW(drive) in (2, 4):  # DRIVE_REMOVABLE, DRIVE_REMOTE
             return True
-        limit = _recycle_bin_limit(drive)  # the user's own bin settings for this drive
+        limit = _recycle_bin_limit(drive)
         if limit is not None:
             return size > limit
         return size > shutil.disk_usage(drive).total * 0.05  # default bin size ≈ 5 % of the drive
@@ -1559,7 +1548,7 @@ def trash_may_be_permanent(path: str, size: int) -> bool:
         return False
 
 
-RECENT_KEEP = DAY  # cache / temp items changed more recently than this are left alone
+RECENT_KEEP = DAY
 
 
 def _cache_children(path: str, deadline: float | None = None) -> list[str] | None:
@@ -1639,13 +1628,12 @@ def _empty_folder(path: str, permanent: bool) -> tuple[int | None, int]:
     return _tree_size(path), errors
 
 
-# ---------- which running programs use the files about to be deleted ----------
 # Asking Windows "which program uses this file?" (Restart Manager) costs ~5 ms per file, too slow for a
 # cache with thousands of files. So each file first gets a quick "could it be deleted right now?" probe
 # (~0.15 ms), and only the files that fail it, plus programs (.exe / .dll), are named by Restart Manager.
 LOCK_CHECK_MAX_FILES = 5000
-LOCK_CHECK_SECONDS = 1.5      # listing + probing; the warning must never make deleting feel slow
-LOCK_NAME_MAX_FILES = 50     # one held file is enough to name its program
+LOCK_CHECK_SECONDS = 1.5
+LOCK_NAME_MAX_FILES = 50
 _RM_EXPLORER = 1005           # File Explorer: holds thumbnails briefly, never worth closing
 _PROGRAM_EXTS = {"exe", "dll", "sys"}
 
@@ -1759,14 +1747,13 @@ def _linux_programs_using(files: list[str], deadline: float) -> list[str]:
         try:
             used = {os.readlink(os.path.join(base, "exe"))}
         except OSError:
-            continue  # someone else's program, or already gone
+            continue
         try:
             for fd in os.scandir(os.path.join(base, "fd")):
                 try:
                     used.add(os.readlink(fd.path))
                 except OSError:
                     pass
-            # files mapped into memory: a running AppImage or program, its libraries
             with open(os.path.join(base, "maps"), encoding="utf-8", errors="replace") as maps:
                 for line in maps:
                     slash = line.find("/")
@@ -1776,7 +1763,6 @@ def _linux_programs_using(files: list[str], deadline: float) -> list[str]:
             pass
         # a deleted file shows as "path (deleted)": that one is already gone, nothing to warn about
         if not used.isdisjoint(targets):
-            # the program file's name ("firefox", "vlc"); a browser's helper processes all show the browser
             try:
                 add(os.path.basename(os.readlink(os.path.join(base, "exe"))).removesuffix(" (deleted)"))
             except OSError:
@@ -1818,12 +1804,12 @@ def programs_using(files: list[str]) -> list[str]:
             for i in range(0, len(files), 500):
                 chunk = files[i:i + 500]
                 array = (wintypes.LPCWSTR * len(chunk))(*chunk)
-                rm.RmRegisterResources(session, len(chunk), array, 0, None, 0, None)  # a bad batch is skipped
+                rm.RmRegisterResources(session, len(chunk), array, 0, None, 0, None)
             needed, count, reasons = wintypes.UINT(0), wintypes.UINT(0), wintypes.DWORD()
             result = rm.RmGetList(session, ctypes.byref(needed), ctypes.byref(count), None, ctypes.byref(reasons))
             if result != 234:  # ERROR_MORE_DATA means at least one program was found
                 return []
-            count = wintypes.UINT(needed.value + 8)  # room for a program that starts meanwhile
+            count = wintypes.UINT(needed.value + 8)
             infos = (ProcessInfo * count.value)()
             if rm.RmGetList(session, ctypes.byref(needed), ctypes.byref(count), infos, ctypes.byref(reasons)) != 0:
                 return []
@@ -1930,7 +1916,6 @@ def delete_worker(items: list, permanent: bool, out_q: queue.Queue, root: str | 
                         else:
                             send2trash(path)
                     except Exception:
-                        # stopped partway: report what really went
                         left = (_tree_size(path) if is_dir else now) if os.path.lexists(path) else 0
                         if now > left:
                             entries.append((path, now - left, is_dir, False))
@@ -1997,7 +1982,6 @@ CAT_COLORS = {"video": "#e5534b", "image": "#a371f7", "archive": "#f0883e", "pro
               "audio": "#2ea898", "document": "#7cb342", None: "#6e7781"}
 FOLDER_PALETTE = ["#3f6fb5", "#2b8a8a", "#5a8f3c", "#a8812b", "#9c4f8f", "#7058a3", "#3d8fb8", "#a65e3c"]
 OTHER_COLOR = "#4a5058"
-# colours: (light, dark)
 BG = ("#eef1f5", "#111418")
 SURFACE = ("#ffffff", "#1a1e24")
 SURFACE_2 = ("#f3f5f8", "#22272e")
@@ -2006,7 +1990,6 @@ BORDER = ("#d9dee5", "#2b3139")
 HOVER = ("#d9dfe7", "#1f242b")
 TEXT = ("#1c2330", "#e6e9ee")
 MUTED = ("#5b6675", "#8d97a5")
-# the brand colour is #487B8B (teal); text uses a darker / lighter shade so it stays readable
 ACCENT = ("#3d6d7c", "#86b8c6")
 ACCENT_BTN = ("#487B8B", "#487B8B")
 ACCENT_BTN_HOVER = ("#3c6876", "#3c6876")
@@ -2016,7 +1999,6 @@ BAR_FREEABLE = ("#34c26a", "#4ade80")
 DANGER = ("#c62828", "#f07167")
 DANGER_SOFT = ("#fdecec", "#3a2023")
 SIDEBAR_WIDTH = 280
-# toggle groups: one text colour has to read well on both the chosen and the other segments
 SEGMENT_STYLE = dict(fg_color=SURFACE_2, unselected_color=SURFACE_2, unselected_hover_color=HOVER,
                      selected_color=("#c3dbe2", "#2f5560"), selected_hover_color=("#b0cfd8", "#376470"),
                      text_color=TEXT)
@@ -2153,8 +2135,8 @@ class TreemapView(ctk.CTkFrame):
     def __init__(self, master, app: "DiskAnalyzerApp"):
         super().__init__(master, corner_radius=12)
         self.app = app
-        self.stack: list[tuple] = []     # [(node, path)] — zoom history
-        self.tiles: list[tuple] = []     # (x0, y0, x1, y1, node, path, is_dir, size)
+        self.stack: list[tuple] = []
+        self.tiles: list[tuple] = []
         self.selected: tuple | None = None
         self._redraw_job = None
         self._hover = None
@@ -2308,7 +2290,7 @@ class TreemapView(ctk.CTkFrame):
         c.tag_raise("hover")
 
     def _tile_at(self, x: int, y: int) -> tuple | None:
-        for tile in reversed(self.tiles):  # deepest tile first
+        for tile in reversed(self.tiles):
             if tile[0] <= x <= tile[2] and tile[1] <= y <= tile[3]:
                 return tile
         return None
@@ -2379,7 +2361,7 @@ class DiskAnalyzerApp(ctk.CTk):
 
         self.msg_q: queue.Queue = queue.Queue()
         self.stop_event = threading.Event()
-        self.busy: str | None = None           # None | "scan" | "delete" | "hash"
+        self.busy: str | None = None
         self.scan_root: str | None = None
         self.scan_info: dict | None = None
         self.results: dict[str, list] = self._empty_results()
@@ -2387,7 +2369,7 @@ class DiskAnalyzerApp(ctk.CTk):
         self.dup_sizes: dict = {}
         self.dup_groups: list | None = None
         self.insights: dict[str, dict] = {}
-        self.checked: dict[str, list] = {}     # path -> [size, is_dir]
+        self.checked: dict[str, list] = {}
         self.iid_rows: dict[str, Row] = {}
         self.scanned_bytes = self.scanned_files = self.skipped = self.freed_bytes = 0
         self.view = "summary"
@@ -2504,7 +2486,6 @@ class DiskAnalyzerApp(ctk.CTk):
             self._logo_label.pack(side=s)
         ctk.CTkLabel(brand, text=t("app_title"), font=self._font(15, "bold"), text_color=TEXT).pack(side=s, padx=10)
 
-        # settings stay at the bottom: packed before the list that takes the remaining height
         settings = ctk.CTkFrame(side, fg_color="transparent")
         settings.pack(side="bottom", fill="x", padx=16, pady=(8, 16))
         self.theme_switch = ctk.CTkSwitch(settings, text=t("dark_mode"), font=self._font(12), text_color=TEXT,
@@ -2532,10 +2513,8 @@ class DiskAnalyzerApp(ctk.CTk):
         """A sidebar entry: title on one side, size on the other; highlighted on hover and when open."""
         row = ctk.CTkFrame(parent, fg_color=SIDEBAR, corner_radius=8)
         row.pack(fill="x", padx=padx, pady=1)
-        # the size is packed first so a long title is the one that gets cut, never the number
         size_label = ctk.CTkLabel(row, text=size_text, font=self._font(12), text_color=MUTED, height=34)
         size_label.pack(side=self.end_side, padx=10)
-        # Linux fonts (DejaVu) run wider: one point smaller there so the longest titles still fit
         title_label = RtlText(row, font=self._font(13 if IS_WIN else 12), text_color=TEXT, height=34)
         title_label.set(title)
         title_label.pack(side=self.start_side, padx=12)
@@ -2610,7 +2589,7 @@ class DiskAnalyzerApp(ctk.CTk):
         """Back / forward, the open page's title, the type filter (files only) and search."""
         head = ctk.CTkFrame(self.body, fg_color="transparent")
         head.grid(row=2, column=0, sticky="ew", padx=16, pady=(6, 8))
-        back_icon, forward_icon = ("→", "←") if is_rtl() else ("←", "→")  # "back" points to the reading start
+        back_icon, forward_icon = ("→", "←") if is_rtl() else ("←", "→")
         arrow_style = dict(width=32, height=32, font=self._font(16, "bold"), fg_color="transparent", border_width=1,
                            border_color=BORDER, hover_color=HOVER, corner_radius=16,
                            text_color=TEXT, text_color_disabled=("gray75", "gray35"))
@@ -2677,7 +2656,6 @@ class DiskAnalyzerApp(ctk.CTk):
         frame.grid_columnconfigure(0, weight=1)
         frame.grid_rowconfigure(1, weight=1)
 
-        # above the table: a plain explanation of the opened suggestion group
         self.explain = ctk.CTkFrame(frame, corner_radius=10, fg_color=SURFACE_2)
         self._explain_key = None
 
@@ -2705,7 +2683,6 @@ class DiskAnalyzerApp(ctk.CTk):
         self.tree.bind("<Return>", lambda e: self._open_location())
         self.tree.bind("<Button-3>", self._on_tree_right_click)
         self.tree.bind("<<TreeviewSelect>>", self._on_tree_select)
-        # under the table: what the selected well-known folder is, and the red / orange legend when relevant
         self.legend = ctk.CTkFrame(frame, fg_color="transparent")
         self.about_line = ctk.CTkFrame(self.legend, fg_color="transparent")
         self.about_title = RtlText(self.about_line, font=self._font(12, "bold"), text_color=ACCENT, height=22)
@@ -2782,7 +2759,6 @@ class DiskAnalyzerApp(ctk.CTk):
         bar = ctk.CTkFrame(self.body, corner_radius=14, fg_color=SURFACE, border_width=1, border_color=BORDER)
         bar.grid(row=4, column=0, sticky="ew", padx=16, pady=(8, 16))
 
-        # the buttons get their room first; on a narrow window the file count makes way for them
         buttons = ctk.CTkFrame(bar, fg_color="transparent")
         buttons.pack(side=e, padx=12, pady=10)
         stats = ctk.CTkFrame(bar, fg_color="transparent")
@@ -2937,7 +2913,7 @@ class DiskAnalyzerApp(ctk.CTk):
         self.checked.clear()
         self._summary_vars = {}  # nothing carries over: every group starts unticked
         self.scanned_bytes = self.scanned_files = self.skipped = self.freed_bytes = 0
-        self._history.clear()  # the old steps belong to the previous results
+        self._history.clear()
         self._future.clear()
         if self.view.startswith("insight:") or self.view == "dups":
             self.view = "summary"
@@ -3153,7 +3129,6 @@ class DiskAnalyzerApp(ctk.CTk):
         self._update_summary()
         self._set_buttons_state()
 
-        # files removed since then (outside the app) are dropped in the background
         sizes: dict[str, int] = {}
         for items in results.values():
             sizes.update((it[1], it[0]) for it in items)
@@ -3169,11 +3144,11 @@ class DiskAnalyzerApp(ctk.CTk):
     def _on_msg_cache_missing(self, gone: list) -> None:
         if not gone or not self.scan_info or "cached" not in self.scan_info:
             return
-        if self.busy:  # try again once the current job is done
+        if self.busy:
             self.after(1000, lambda: self._on_msg_cache_missing(gone))
             return
         entries, seen = [], set()
-        for path, size in sorted(gone, key=lambda g: len(g[0])):  # outermost only: sizes are not counted twice
+        for path, size in sorted(gone, key=lambda g: len(g[0])):
             parent = os.path.dirname(path)
             while parent not in seen and os.path.dirname(parent) != parent:
                 parent = os.path.dirname(parent)
@@ -3216,7 +3191,6 @@ class DiskAnalyzerApp(ctk.CTk):
             "dumps": {"rows": file_rows(info["dumps"]), "info_col": "col_type"},
         }
 
-        # growth since the previous complete scan of the same folder
         if previous and not info["stopped"]:
             old, new = previous["folders"], info["big_folders"]
             deltas = {}
@@ -3231,19 +3205,17 @@ class DiskAnalyzerApp(ctk.CTk):
             rows, growth_total = [], 0
             for path in candidates:
                 delta = deltas[path]
-                # skip a parent when one child explains (almost) all of its growth
                 if any(q.startswith(path + sep) and deltas[q] >= 0.9 * delta for q in candidates):
                     continue
                 if allowed(path):
                     rows.append(Row(new[path], path, True, "+" + human_size(delta), None))
             kept = [r.path for r in rows]
-            for path in kept:  # total over outermost folders only (no double counting)
+            for path in kept:
                 if not any(path.startswith(q + sep) for q in kept):
                     growth_total += deltas[path]
             ins["growth"] = {"rows": rows, "info_col": "col_change", "since": previous.get("time"),
                              "delta": growth_total, "deltas": {r.path: deltas[r.path] for r in rows}}
 
-        # well-known folders and files (outermost match only, so nothing is counted twice)
         candidates = [(s, p, True, newest) for s, p, _n, newest in info["results"]["folders"]]
         candidates += [(s, p, False, m) for s, p, m in info["results"]["all"]]
         known: dict[str, list[Row]] = {}
@@ -3308,7 +3280,7 @@ class DiskAnalyzerApp(ctk.CTk):
         chosen = [e for key in keys for e in self._summary_entries(key)]
         kept: list[tuple] = []
         seen: set[str] = set()
-        for entry in sorted(chosen, key=lambda e: len(e[0])):  # a chosen folder already covers what is inside
+        for entry in sorted(chosen, key=lambda e: len(e[0])):
             path, parent = entry[0], os.path.dirname(entry[0])
             while path not in seen and parent != path:
                 path, parent = parent, os.path.dirname(parent)
@@ -3333,7 +3305,7 @@ class DiskAnalyzerApp(ctk.CTk):
         for key in SAFE_KEYS:
             if key not in self._summary_vars:
                 self._summary_vars[key] = tk.BooleanVar(value=key in SAFE_DEFAULTS)
-        total = sum(e[1] for e in self._summary_selection(SAFE_KEYS))  # overlaps between groups count once
+        total = sum(e[1] for e in self._summary_selection(SAFE_KEYS))
 
         head = RtlText(panel, font=self._font(26, "bold"), text_color=TEXT, height=46)
         head.set(t("sum_headline", size=human_size(total)) if total else t("sum_nothing"))
@@ -3410,7 +3382,7 @@ class DiskAnalyzerApp(ctk.CTk):
         def put(start: float, width: float, color, radius: int) -> None:
             if width < 0.003:
                 return
-            relx = 1 - start - width if is_rtl() else start  # the bar fills from the reading start
+            relx = 1 - start - width if is_rtl() else start
             ctk.CTkFrame(track, height=12, corner_radius=radius, fg_color=color).place(
                 relx=relx, rely=0, relwidth=width, relheight=1)
 
@@ -3513,7 +3485,7 @@ class DiskAnalyzerApp(ctk.CTk):
 
 
     def _set_view(self, view: str, remember: bool = True) -> None:
-        if remember and view != self.view:  # a new step clears the "forward" list, like a browser
+        if remember and view != self.view:
             self._history.append(self.view)
             self._future.clear()
         self.view = view
@@ -3673,7 +3645,7 @@ class DiskAnalyzerApp(ctk.CTk):
                 CHECK_ON if checked else CHECK_OFF, visual(name), human_size(row.size), visual(row.info or ""),
                 fmt_date(row.mtime), visual(row.path)))
             self.iid_rows[iid] = row
-        self._about_key = None  # the selection is gone; a re-selection sets it again
+        self._about_key = None
         self._update_legend(levels)
 
         titles = {"check": "✓", "name": t("col_name"), "size": t("col_size"), "info": t(self._info_heading_key()),
@@ -3681,7 +3653,7 @@ class DiskAnalyzerApp(ctk.CTk):
         for col in COLUMNS:
             arrow = (" ▼" if self.sort_reverse else " ▲") if col == self.sort_col else ""
             tree.heading(col, text=visual(titles[col] + arrow))
-        if is_rtl():  # the ✓ and name columns live on the right in Arabic
+        if is_rtl():
             tree.update_idletasks()
             tree.xview_moveto(1.0)
 
@@ -3902,7 +3874,7 @@ class DiskAnalyzerApp(ctk.CTk):
         """Duplicate groups whose every copy is about to go: return their keepers (to be spared)."""
         targets = set(paths)
 
-        def going(path: str) -> str | None:  # the path itself, or its parent folder that is being deleted
+        def going(path: str) -> str | None:
             while path not in targets:
                 parent = os.path.dirname(path)
                 if parent == path:
@@ -3978,7 +3950,7 @@ class DiskAnalyzerApp(ctk.CTk):
                 blocked.append((path, reason))
                 continue
             emptied = is_dir and is_cache_dir(path)
-            if level == WARN and not emptied:  # an emptied cache folder is rebuilt by its program
+            if level == WARN and not emptied:
                 sensitive.append(path)
             if emptied:
                 cleans += 1
@@ -4006,7 +3978,6 @@ class DiskAnalyzerApp(ctk.CTk):
                                         icon="warning", default="no", parent=self):
                     return
 
-        # programs that use the files right now: they block the delete, or break if their files vanish
         previous_status = self._status
         self._set_status("status_checking_use")
         self.configure(cursor="watch")
