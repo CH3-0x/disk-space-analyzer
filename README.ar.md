@@ -117,7 +117,7 @@ python disk_analyzer.py
 
 </div>
 
-في المرات التالية نفّذ ‎`. .venv/bin/activate`‎ داخل المجلد أولاً، ثم شغّل البرنامج.
+في المرات التالية نفّذ &lrm;`. .venv/bin/activate`&lrm; داخل المجلد أولاً، ثم شغّل البرنامج.
 
 ## طريقة الاستخدام
 
@@ -140,8 +140,8 @@ python disk_analyzer.py
 
 البرنامج يعمل دون إنترنت ولا يرسل أي شيء. يحفظ إعداداتك ونتائج آخر فحص على جهازك:
 
-- على Windows:‏ ‎%APPDATA%\DiskSpaceAnalyzer
-- على Linux:‏ ‎~/.config/DiskSpaceAnalyzer
+- على Windows:&rlm; &lrm;%APPDATA%\DiskSpaceAnalyzer
+- على Linux:&rlm; &lrm;~/.config/DiskSpaceAnalyzer
 
 ويمكنك حذف هذا المجلد متى شئت.
 

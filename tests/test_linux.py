@@ -14,7 +14,7 @@ assert "28.06 GB" in v, v                      # numbers + unit stay one left-to
 assert v.index("28.06 GB") < 5, v              # ...at the visual left end of a right-to-left line
 v = da.visual("نطاق الفحص (المتاح / الإجمالي)")
 assert v[0] == "(" and ")" in v, v   # brackets face the right way: "(" drawn at the left end
-assert "‪" not in v and "‬" not in v
+assert "\u202a" not in v and "\u202c" not in v
 v = da.visual("تم التصدير: /home/demo/report.csv")
 assert v.startswith("/home/demo/report.csv"), v   # the path keeps its leading slash, at the left end
 assert da.visual(None) is None and da.visual(5) == 5
