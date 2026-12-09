@@ -1,0 +1,4 @@
+# LF everywhere: the app also runs on Linux, where a CRLF first line breaks it
+* text=auto eol=lf
+*.png binary
+*.ico binary

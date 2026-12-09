@@ -1,0 +1,67 @@
+# Tests
+
+[العربية](#الاختبارات)
+
+This app deletes files, so a small mistake in the code can cost someone their data. These tests check, automatically, that the app still behaves safely after any change. You don't need them to use the app; they are for anyone who changes the code.
+
+## How to run
+
+From the project folder:
+
+```
+python tests/run_tests.py
+```
+
+It runs the tests for your system (Windows or Linux) and shows which passed. The tests make their own files in a temporary folder inside tests, delete only those, and never touch your own files or the app's real settings. On a Linux server without a screen, run them with xvfb-run.
+
+## What each test checks
+
+- test_review: the fixes from both safety reviews: recent files inside cache folders are kept, duplicates inside programs and code projects are left alone, anything that changed since the scan is not deleted, and a folder swapped for a link never sends the delete somewhere else.
+- test_safety2: system folders and other users' folders are protected, and a file that turned into a folder or a link is refused.
+- test_fixes: one copy of every duplicate is always kept, links are removed without touching what they point to, and only the chosen item is deleted from the right-click menu.
+- test_caution: nothing is ticked by default, and emptying a cache keeps what was used in the last day.
+- test_inuse: a file held open by another program is reported with that program's name, and answering "No" deletes nothing (Windows).
+- test_linux: Arabic text shows correctly, the in-use check works, and Linux system folders are protected (Linux).
+- test_accuracy: well-known folders are recognised and the totals on the "Free up space" screen are correct.
+- test_phase1: the "Free up space" screen and its clean-up button, and loading the last scan.
+- test_v2: scanning, duplicate search and deleting, from start to end.
+- test_downloads: old installers are found even when the Downloads folder was moved.
+- test_modern and test_nav: the window, its sidebar, and the back and forward buttons.
+
+---
+
+<div dir="rtl">
+
+## الاختبارات
+
+هذا البرنامج يحذف ملفات، وأي خطأ صغير في الكود قد يُفقد أحدهم بياناته. هذه الاختبارات تتحقق تلقائياً من أن البرنامج ما زال يتصرف بأمان بعد أي تعديل. لا تحتاجها لاستخدام البرنامج، فهي لمن يعدّل الكود.
+
+### طريقة التشغيل
+
+من مجلد المشروع:
+
+<div dir="ltr">
+
+```
+python tests/run_tests.py
+```
+
+</div>
+
+يشغّل الاختبارات الخاصة بنظامك (Windows أو Linux) ويعرض ما نجح منها. تُنشئ الاختبارات ملفاتها في مجلد مؤقت داخل tests، ولا تحذف إلا هذه الملفات، ولا تلمس ملفاتك ولا إعدادات البرنامج الحقيقية. على خادم Linux بلا شاشة شغّلها عبر xvfb-run.
+
+### ماذا يفحص كل اختبار
+
+- test_review: إصلاحات مراجعتَي الأمان: تبقى الملفات الحديثة داخل مجلدات الذاكرة المؤقتة، ولا تُمس المكررات داخل البرامج ومشاريع الكود، ولا يُحذف ما تغيّر منذ الفحص، والمجلد الذي استُبدل باختصار لا يوجّه الحذف إلى مكان آخر.
+- test_safety2: مجلدات النظام ومجلدات المستخدمين الآخرين محمية، والملف الذي صار مجلداً أو اختصاراً يُرفض حذفه.
+- test_fixes: تبقى دائماً نسخة من كل ملف مكرر، وتُحذف الاختصارات دون المساس بما تشير إليه، ولا يُحذف من قائمة الزر الأيمن إلا العنصر المختار.
+- test_caution: لا شيء محدد مسبقاً، وتفريغ الذاكرة المؤقتة يُبقي ما استُخدم في آخر يوم.
+- test_inuse: الملف الذي يفتحه برنامج آخر يُذكر معه اسم البرنامج، والإجابة بـ«لا» لا تحذف شيئاً (Windows).
+- test_linux: العربية تظهر صحيحة، وفحص الملفات المستخدمة يعمل، ومجلدات نظام Linux محمية (Linux).
+- test_accuracy: المجلدات المعروفة يُتعرّف عليها، والمجاميع في شاشة «وفّر مساحة» صحيحة.
+- test_phase1: شاشة «وفّر مساحة» وزر التنظيف فيها، وتحميل نتائج آخر فحص.
+- test_v2: الفحص والبحث عن المكررات والحذف، من البداية إلى النهاية.
+- test_downloads: ملفات التثبيت القديمة تُكتشف حتى لو نُقل مجلد التنزيلات.
+- test_modern وtest_nav: النافذة وشريطها الجانبي وزرّا الرجوع والتقدم.
+
+</div>

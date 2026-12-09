@@ -1,0 +1,5 @@
+customtkinter>=5.2.2
+send2trash>=1.8.2
+# Linux only: Tk there does not join Arabic letters or order right-to-left text by itself
+arabic-reshaper>=3.0; sys_platform == "linux"
+python-bidi>=0.4.2; sys_platform == "linux"

@@ -1,0 +1,136 @@
+# Disk Space Analyzer
+
+English | [العربية](README.ar.md)
+
+A desktop app for Windows and Linux that shows what is filling your drive, so you can decide what to delete.
+
+![Screenshot](docs/screenshots/summary.png)
+
+## Contents
+
+- [Features](#features)
+- [Screenshots](#screenshots)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [How to use](#how-to-use)
+- [Safety](#safety)
+- [Privacy](#privacy)
+- [For developers](#for-developers)
+- [About this project](#about-this-project)
+- [License](#license)
+
+## Features
+
+- Shows the largest files and folders, and a map of the drive.
+- Suggests what can usually be removed: caches, crash reports, old installers in Downloads, developer leftovers and duplicate files.
+- Explains each suggestion in plain words: what the files are and what happens if you delete them.
+- Finds duplicate files by comparing their contents, not their names.
+- Shows which folders grew since your last scan.
+- Moves files to the trash, or deletes them permanently.
+- Works in English and Arabic, in a light or dark theme.
+
+## Screenshots
+
+**Largest files.** The biggest files on the drive, with filters by type: video, images, archives and more.
+
+![Largest files](docs/screenshots/files.png)
+
+**Space map.** Every folder and file is a box, sized by the space it takes, so the big ones stand out at once.
+
+![Space map](docs/screenshots/space-map.png)
+
+**Duplicate files.** Files with exactly the same content. The original, marked with a star, is never ticked.
+
+![Duplicate files](docs/screenshots/duplicates.png)
+
+**A suggestion explained.** Each suggestion says what the files are, what happens if you delete them, and a tip.
+
+![A suggestion explained](docs/screenshots/explanation.png)
+
+## Requirements
+
+- Windows 10 or 11, or Linux with a desktop.
+- Python 3.10 or newer.
+
+## Installation
+
+First download the project: on its GitHub page press Code, then Download ZIP, and extract it.
+
+### Windows
+
+1. Open the extracted folder, then open PowerShell in it.
+2. Install the libraries the app needs:
+
+   ```
+   pip install -r requirements.txt
+   ```
+
+3. Start the app:
+
+   ```
+   python disk_analyzer.py
+   ```
+
+### Linux
+
+1. Install Tk and Python's virtual environment support. On Ubuntu, Debian and Mint:
+
+   ```
+   sudo apt install python3-tk python3-venv
+   ```
+
+   On Fedora install python3-tkinter, and on Arch install tk.
+
+2. Open a terminal in the extracted folder and install the libraries:
+
+   ```
+   python3 -m venv .venv
+   . .venv/bin/activate
+   pip install -r requirements.txt
+   ```
+
+3. Start the app:
+
+   ```
+   python disk_analyzer.py
+   ```
+
+   Next time, run `. .venv/bin/activate` in the folder first, then start the app.
+
+## How to use
+
+1. Choose a drive or folder and press "Start scan".
+2. On the "Free up space" screen, tick the groups you want and press "Clean up selected". Press "Show" next to a group to see its files first.
+3. To choose file by file, open "Largest files" or a suggestion in the sidebar, tick the files, then press "Move to trash" or "Delete permanently".
+
+## Safety
+
+- Nothing is ticked for you: you choose everything that gets deleted.
+- System files can't be selected. Files that belong to installed programs need an extra confirmation.
+- Before deleting, the app lists what will go and names any running program that is using the files.
+- Every item is checked again just before it is deleted. Anything that changed since the scan is skipped.
+- When removing duplicates, one copy is always kept.
+- Cache folders keep anything used in the last day.
+- Moving to the trash frees no space until you empty the trash.
+- On Linux, run the app as your normal user, not with sudo.
+
+## Privacy
+
+The app works offline and sends nothing anywhere. It keeps your settings and your last scan on your computer:
+
+- Windows: %APPDATA%\DiskSpaceAnalyzer
+- Linux: ~/.config/DiskSpaceAnalyzer
+
+You can delete that folder at any time.
+
+## For developers
+
+The tests check that the app still deletes only what it should after a change. How to run them and what each one checks: [tests/README.md](tests/README.md).
+
+## About this project
+
+This tool was built with the help of AI (Claude by Anthropic). I tested it myself and adjusted parts of it along the way. It also comes with automated tests that check it only deletes what it should. If you find a problem, please open an issue.
+
+## License
+
+[MIT](LICENSE)
