@@ -764,7 +764,6 @@ def split_bidi_segments(text: str) -> list[tuple[str, int]]:
 
 
 class _Dialogs:
-    """tkinter.messagebox wrapper that applies rtl() to the message body."""
 
     def __getattr__(self, name: str):
         func = getattr(messagebox, name)
@@ -968,7 +967,6 @@ KNOWN_ITEMS = [
 
 
 def identify(path: str, is_dir: bool) -> str | None:
-    """Key of a well-known folder or file (Steam games, WhatsApp media, WSL disk…), else None."""
     p = os.path.normpath(path).replace("\\", "/").lower()
     name = p.rsplit("/", 1)[-1]
     return next((key for key, test in KNOWN_ITEMS if test(p, name, is_dir)), None)
@@ -2182,7 +2180,6 @@ class TreemapView(ctk.CTkFrame):
         self.schedule_redraw()
 
     def after_deletion(self) -> None:
-        """Drop zoom levels whose folder no longer exists, then redraw."""
         while len(self.stack) > 1 and not os.path.isdir(self.stack[-1][1]):
             self.stack.pop()
         if self.selected and not os.path.lexists(self.selected[0]):
@@ -2470,7 +2467,6 @@ class DiskAnalyzerApp(ctk.CTk):
             return None
 
     def _build_sidebar(self, column: int) -> None:
-        """The app's navigation: the pages, then the suggestion groups, then theme and language."""
         s = self.start_side
         anchor = "e" if is_rtl() else "w"
         side = ctk.CTkFrame(self, width=SIDEBAR_WIDTH, corner_radius=0, fg_color=SIDEBAR)
@@ -2510,7 +2506,6 @@ class DiskAnalyzerApp(ctk.CTk):
         self.nav_insights.pack(fill="both", expand=True)
 
     def _nav_item(self, parent, title: str, size_text: str, command, padx: int = 10) -> dict:
-        """A sidebar entry: title on one side, size on the other; highlighted on hover and when open."""
         row = ctk.CTkFrame(parent, fg_color=SIDEBAR, corner_radius=8)
         row.pack(fill="x", padx=padx, pady=1)
         size_label = ctk.CTkLabel(row, text=size_text, font=self._font(12), text_color=MUTED, height=34)
@@ -2586,7 +2581,6 @@ class DiskAnalyzerApp(ctk.CTk):
         self.path_entry.pack(side=s, padx=4, fill="x", expand=True)
 
     def _build_header(self) -> None:
-        """Back / forward, the open page's title, the type filter (files only) and search."""
         head = ctk.CTkFrame(self.body, fg_color="transparent")
         head.grid(row=2, column=0, sticky="ew", padx=16, pady=(6, 8))
         back_icon, forward_icon = ("→", "←") if is_rtl() else ("←", "→")
@@ -3060,7 +3054,6 @@ class DiskAnalyzerApp(ctk.CTk):
 
 
     def _save_scan_cache(self) -> None:
-        """Keep the last complete scan so the next start shows it at once."""
         if not self.scan_root or not self.scan_info or self.scan_info.get("stopped"):
             return
         data = {
@@ -3075,7 +3068,6 @@ class DiskAnalyzerApp(ctk.CTk):
         threading.Thread(target=_write_json, args=(SCAN_CACHE, text), daemon=True).start()
 
     def _load_scan_cache(self) -> None:
-        """Show the saved results of the last scan of the chosen folder, if there are any."""
         root = os.path.abspath(os.path.expanduser(self.path_var.get().strip() or "."))
         data = _read_json(SCAN_CACHE)
         if data.get("root") != _norm(root):
@@ -3263,7 +3255,6 @@ class DiskAnalyzerApp(ctk.CTk):
             self._insight_rows[view] = item
 
     def _summary_entries(self, key: str) -> list[tuple]:
-        """(path, size, is_dir) that cleaning category `key` would remove."""
         if key == "dups":
             entries = []
             for size, files in self.dup_groups or []:
@@ -3368,7 +3359,6 @@ class DiskAnalyzerApp(ctk.CTk):
         return usage if usage.total > 0 else None
 
     def _drive_bar(self, panel, can_free: int) -> None:
-        """The drive at a glance: used, what can be freed, and free space."""
         usage = self._drive_usage()
         if usage is None:
             return
@@ -4023,7 +4013,6 @@ class DiskAnalyzerApp(ctk.CTk):
         threading.Thread(target=delete_worker, args=(items, permanent, self.msg_q, self.scan_root), daemon=True).start()
 
     def _apply_deletions(self, entries: list[tuple]) -> None:
-        """Drop deleted items from every list and the treemap; shrink parents by the freed size."""
         if not entries:
             return
         sep = os.sep
@@ -4102,7 +4091,6 @@ class DiskAnalyzerApp(ctk.CTk):
         self.map_view.after_deletion()
 
     def _tree_apply(self, path: str, freed: int, fully: bool) -> None:
-        """Subtract `freed` from the treemap nodes along `path`; drop the node if it is gone."""
         if self.tree_root is None or not self.scan_root:
             return
         try:
