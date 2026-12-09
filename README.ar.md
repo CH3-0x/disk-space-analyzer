@@ -52,16 +52,21 @@
 ## المتطلبات
 
 - Windows 10 أو 11، أو Linux بواجهة رسومية.
-- Python بإصدار 3.10 أو أحدث.
+- Python بإصدار 3.10 أو أحدث، إلا في نسخة Windows الجاهزة.
 
 ## التثبيت
 
-نزّل المشروع أولاً: في صفحته على GitHub اضغط Code ثم Download ZIP، وفك ضغط الملف.
+### Windows: النسخة الجاهزة
 
-### Windows
+1. نزّل الملف DiskSpaceAnalyzer-v1.0.0-windows.zip من [آخر إصدار](https://github.com/CH3-0x/disk-space-analyzer/releases/latest).
+2. فك ضغطه، وافتح مجلد DiskSpaceAnalyzer، وشغّل DiskSpaceAnalyzer.exe. لا تحتاج إلى تثبيت أي شيء آخر.
+3. في أول تشغيل قد يظهر تحذير "Windows protected your PC"، لأن البرنامج مجاني وغير موقّع بشهادة مدفوعة. اضغط "More info" ثم "Run anyway".
 
-1. افتح المجلد بعد فك الضغط، ثم افتح PowerShell داخله.
-2. ثبّت المكتبات التي يحتاجها البرنامج:
+### Windows: من الكود المصدري
+
+1. ثبّت Python، ونزّل المشروع (في صفحته على GitHub اضغط Code ثم Download ZIP) وفك ضغطه.
+2. افتح المجلد بعد فك الضغط، ثم افتح PowerShell داخله.
+3. ثبّت المكتبات التي يحتاجها البرنامج:
 
 <div dir="ltr">
 
@@ -71,7 +76,7 @@ pip install -r requirements.txt
 
 </div>
 
-3. شغّل البرنامج:
+4. شغّل البرنامج:
 
 <div dir="ltr">
 
@@ -83,7 +88,8 @@ python disk_analyzer.py
 
 ### Linux
 
-1. ثبّت Tk ودعم البيئات الافتراضية في Python. على Ubuntu وDebian وMint:
+1. نزّل المشروع (في صفحته على GitHub اضغط Code ثم Download ZIP) وفك ضغطه.
+2. ثبّت Tk ودعم البيئات الافتراضية في Python. على Ubuntu وDebian وMint:
 
 <div dir="ltr">
 
@@ -95,7 +101,7 @@ sudo apt install python3-tk python3-venv
 
 على Fedora ثبّت python3-tkinter، وعلى Arch ثبّت tk.
 
-2. افتح الطرفية داخل المجلد وثبّت المكتبات:
+3. افتح الطرفية داخل المجلد وثبّت المكتبات:
 
 <div dir="ltr">
 
@@ -107,7 +113,7 @@ pip install -r requirements.txt
 
 </div>
 
-3. شغّل البرنامج:
+4. شغّل البرنامج:
 
 <div dir="ltr">
 

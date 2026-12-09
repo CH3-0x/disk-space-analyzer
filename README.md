@@ -50,22 +50,27 @@ A desktop app for Windows and Linux that shows what is filling your drive, so yo
 ## Requirements
 
 - Windows 10 or 11, or Linux with a desktop.
-- Python 3.10 or newer.
+- Python 3.10 or newer, except for the ready-made Windows version.
 
 ## Installation
 
-First download the project: on its GitHub page press Code, then Download ZIP, and extract it.
+### Windows: ready to run
 
-### Windows
+1. Download DiskSpaceAnalyzer-v1.0.0-windows.zip from the [latest release](https://github.com/CH3-0x/disk-space-analyzer/releases/latest).
+2. Extract it, open the DiskSpaceAnalyzer folder, and run DiskSpaceAnalyzer.exe. Nothing else needs to be installed.
+3. The first time, Windows may show "Windows protected your PC", because the app is free and not signed with a paid certificate. Press "More info", then "Run anyway".
 
-1. Open the extracted folder, then open PowerShell in it.
-2. Install the libraries the app needs:
+### Windows: from the source code
+
+1. Install Python, download the project (on its GitHub page press Code, then Download ZIP) and extract it.
+2. Open the extracted folder, then open PowerShell in it.
+3. Install the libraries the app needs:
 
    ```
    pip install -r requirements.txt
    ```
 
-3. Start the app:
+4. Start the app:
 
    ```
    python disk_analyzer.py
@@ -73,7 +78,8 @@ First download the project: on its GitHub page press Code, then Download ZIP, an
 
 ### Linux
 
-1. Install Tk and Python's virtual environment support. On Ubuntu, Debian and Mint:
+1. Download the project (on its GitHub page press Code, then Download ZIP) and extract it.
+2. Install Tk and Python's virtual environment support. On Ubuntu, Debian and Mint:
 
    ```
    sudo apt install python3-tk python3-venv
@@ -81,7 +87,7 @@ First download the project: on its GitHub page press Code, then Download ZIP, an
 
    On Fedora install python3-tkinter, and on Arch install tk.
 
-2. Open a terminal in the extracted folder and install the libraries:
+3. Open a terminal in the extracted folder and install the libraries:
 
    ```
    python3 -m venv .venv
@@ -89,7 +95,7 @@ First download the project: on its GitHub page press Code, then Download ZIP, an
    pip install -r requirements.txt
    ```
 
-3. Start the app:
+4. Start the app:
 
    ```
    python disk_analyzer.py

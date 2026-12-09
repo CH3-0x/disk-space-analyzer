@@ -34,7 +34,7 @@ except ImportError:
 
 
 APP_NAME = "DiskSpaceAnalyzer"
-APP_VERSION = "2.0.0"
+APP_VERSION = "1.0.0"
 
 MB = 1024 ** 2
 GB = 1024 ** 3
@@ -973,7 +973,7 @@ def identify(path: str, is_dir: bool) -> str | None:
 
 
 def resource_path(name: str) -> str:
-    """A file shipped with the app (also inside a packaged .exe, where files are unpacked to a temp folder)."""
+    """A file shipped with the app, also when it runs as a packaged .exe."""
     base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
     return os.path.join(base, "assets", name)
 
