@@ -26,3 +26,22 @@ atexit.register(shutil.rmtree, SANDBOX, True)
 def as_app_data(folder: str) -> None:
     """Treat a test folder like AppData (Windows) or ~/.cache (Linux): a "Cache" folder there is a cache."""
     da.APP_DATA_PATHS.append(da._norm(folder))
+
+
+# Tests make a file "old" with os.utime, which only moves its modified date. Emptying a cache also looks at
+# when a file arrived (created on Windows, changed on Linux), which can't be moved back, so a file a test
+# aged is treated as having arrived at that date too. real_utime ages a file WITHOUT this, like a file
+# just extracted from an old archive.
+real_utime = os.utime
+_aged: dict[str, float] = {}
+
+
+def _utime(path, times=None, *args, **kwargs):
+    real_utime(path, times, *args, **kwargs)
+    if isinstance(path, str) and times:
+        _aged[os.path.normcase(os.path.abspath(path))] = times[1]
+
+
+os.utime = _utime
+_real_arrived = da._arrived
+da._arrived = lambda path, st: _aged.get(os.path.normcase(os.path.abspath(path)), _real_arrived(path, st))

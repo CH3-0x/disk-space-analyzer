@@ -17,6 +17,7 @@ It runs the tests for your system (Windows or Linux) and shows which passed. The
 ## What each test checks
 
 - test_review: the fixes from both safety reviews: recent files inside cache folders are kept, duplicates inside programs and code projects are left alone, anything that changed since the scan is not deleted, and a folder swapped for a link never sends the delete somewhere else.
+- test_review3: the fixes from the third review: no duplicates searched in the Recycle Bin, a file just extracted into a cache is kept, the last copy of a duplicate is never left ticked, and keys never act on a table that is not on screen.
 - test_safety2: system folders and other users' folders are protected, and a file that turned into a folder or a link is refused.
 - test_fixes: one copy of every duplicate is always kept, links are removed without touching what they point to, and only the chosen item is deleted from the right-click menu.
 - test_caution: nothing is ticked by default, and emptying a cache keeps what was used in the last day.
@@ -56,6 +57,7 @@ python tests/run_tests.py
 ### ماذا يفحص كل اختبار
 
 - test_review: إصلاحات مراجعتَي الأمان: تبقى الملفات الحديثة داخل مجلدات الذاكرة المؤقتة، ولا تُمس المكررات داخل البرامج ومشاريع الكود، ولا يُحذف ما تغيّر منذ الفحص، والمجلد الذي استُبدل باختصار لا يوجّه الحذف إلى مكان آخر.
+- test_review3: إصلاحات المراجعة الثالثة: لا يُبحث عن المكررات داخل سلة المهملات، والملف المستخرج حديثاً في الذاكرة المؤقتة يبقى، وآخر نسخة من ملف مكرر لا تبقى محددة، والمفاتيح لا تعمل على جدول غير ظاهر.
 - test_safety2: مجلدات النظام ومجلدات المستخدمين الآخرين محمية، والملف الذي صار مجلداً أو اختصاراً يُرفض حذفه.
 - test_fixes: تبقى دائماً نسخة من كل ملف مكرر، وتُحذف الاختصارات دون المساس بما تشير إليه، ولا يُحذف من قائمة الزر الأيمن إلا العنصر المختار.
 - test_caution: لا شيء محدد مسبقاً، وتفريغ الذاكرة المؤقتة يُبقي ما استُخدم في آخر يوم.

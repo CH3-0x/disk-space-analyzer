@@ -532,7 +532,14 @@ def _diagnostic_place(path: str) -> bool:
 # package folders belong together, and deleting one of them breaks the program or the repository
 NO_DUP_DIR_NAMES = {".git", ".svn", ".hg", "site-packages", "dist-packages", "steamapps", ".venv", "venv",
                     "program files", "program files (x86)", "windowsapps", ".cargo", ".rustup", ".m2", ".nuget",
-                    "anaconda3", "miniconda3", ".conda", ".vscode", ".cursor", ".nvm", ".npm"}
+                    "anaconda3", "miniconda3", ".conda", ".vscode", ".cursor", ".nvm", ".npm",
+                    # deleted files waiting in a recycle bin or trash: never "the original" of a live file
+                    "$recycle.bin", "system volume information", "trash"}
+
+
+def _no_dup_name(name: str) -> bool:
+    name = name.lower()
+    return name in NO_DUP_DIR_NAMES or name.startswith(".trash")  # .Trash-1000 on Linux drives
 
 
 def _dup_excluded(path: str) -> bool:
@@ -542,7 +549,7 @@ def _dup_excluded(path: str) -> bool:
            for root in BLOCKED_PATHS + SENSITIVE_PATHS + TEMP_PATHS):
         return True
     parts = norm.lower().split(os.sep)
-    return any(part in NO_DUP_DIR_NAMES or part in JUNK_DIRS for part in parts)
+    return any(_no_dup_name(part) or part in JUNK_DIRS for part in parts)
 
 
 def file_extension(path: str) -> str:
@@ -813,7 +820,7 @@ def _build_protected_lists() -> tuple[list[str], list[str]]:
                 sensitive.append(os.environ[var])
     else:
         blocked += ["/bin", "/sbin", "/usr", "/etc", "/var", "/dev", "/boot", "/lib", "/lib32", "/lib64", "/proc",
-                    "/sys", "/root", "/snap", "/tmp"]  # /tmp itself; the user's temp files inside stay deletable
+                    "/sys", "/root", "/snap", "/tmp", "/swapfile", "/swap.img"]  # /tmp itself; the user's temp files inside stay deletable
         sensitive += ["/opt", "/srv"]
     return _with_aliases(blocked), _with_aliases(sensitive)
 
@@ -899,7 +906,7 @@ _SEVERITY = {SAFE: 0, WARN: 1, BLOCK: 2}
 
 
 _MOUNTED_WINDOWS = re.compile(
-    r"^/(?:mnt|media|run/media)/(?:[^/]+/){1,2}(windows|\$recycle\.bin|system volume information|pagefile\.sys|"
+    r"^/(?:mnt|media|run/media)/(?:[^/]+/){0,2}(windows|\$recycle\.bin|system volume information|pagefile\.sys|"
     r"hiberfil\.sys|swapfile\.sys|program files|program files \(x86\)|programdata)(?:/|$)", re.I)
 
 
@@ -1172,7 +1179,7 @@ class ScanWorker(threading.Thread):
         data["folders"] = sorted(self.folder_heap, reverse=True)
         return data
 
-    def _close(self, stack: list) -> None:
+    def _close(self, stack: list, partial: bool = False) -> None:
         frame = stack.pop()
         try:
             frame.it.close()
@@ -1203,7 +1210,7 @@ class ScanWorker(threading.Thread):
             parent.children.append(node)
         if frame.size >= HISTORY_MIN:
             self.big_folders[frame.path] = frame.size
-        if frame.size >= STALE_MIN and 0 < frame.newest < self.stale_cut:
+        if not partial and frame.size >= STALE_MIN and 0 < frame.newest < self.stale_cut:
             _bounded_push(self.stale, (frame.size, frame.path, frame.files, frame.newest))
 
     def _scan(self) -> None:
@@ -1269,7 +1276,7 @@ class ScanWorker(threading.Thread):
                         continue
                     junk = None if frame.in_junk else junk_kind(entry.path, entry.name)
                     in_junk = frame.in_junk or junk is not None
-                    no_dup = (frame.no_dup or in_junk or entry.name.lower() in NO_DUP_DIR_NAMES
+                    no_dup = (frame.no_dup or in_junk or _no_dup_name(entry.name)
                               or os.path.normcase(entry.path) in _NO_DUP_ROOTS)
                     child = self._open(entry.path, entry.name, junk, in_junk, no_dup)
                     if child is not None:
@@ -1315,8 +1322,8 @@ class ScanWorker(threading.Thread):
             if (ext in DUMP_EXTS or (ext in LOG_EXTS and size >= LOG_MIN)) and _diagnostic_place(path):
                 _bounded_push(self.dumps, item)
 
-        while stack:
-            self._close(stack)
+        while stack:  # only after Stop: these folders were not read to the end
+            self._close(stack, partial=True)
 
         self.q.put(("done", {
             "results": self._snapshot(),
@@ -1484,7 +1491,9 @@ def _tree_size(path: str) -> int:
                         if entry.is_dir(follow_symlinks=False):
                             stack.append(entry.path)
                         else:
-                            total += _on_disk_size(entry.path, entry.stat(follow_symlinks=False))
+                            st = entry.stat(follow_symlinks=False)
+                            if st.st_nlink <= 1:  # 0 on Windows, where scandir does not report it
+                                total += _on_disk_size(entry.path, st)
                     except OSError:
                         pass
         except OSError:
@@ -1562,6 +1571,13 @@ def trash_may_be_permanent(path: str, size: int) -> bool:
 RECENT_KEEP = DAY
 
 
+def _arrived(path: str, st: os.stat_result) -> float:
+    """When the item got where it is: created (Windows) or last changed (Linux). A file extracted from an
+    archive or copied keeps its old modified date, but this one is new."""
+    born = getattr(st, "st_birthtime", None)
+    return st.st_ctime if born is None else born
+
+
 def _cache_children(path: str, deadline: float | None = None) -> list[str] | None:
     """What emptying a cache folder removes: everything not changed in the last day, looked at all the way down
     (a folder's own date does not change when a file deep inside it is edited). A subfolder goes whole only when
@@ -1590,8 +1606,9 @@ def _cache_children(path: str, deadline: float | None = None) -> list[str] | Non
             except OSError:
                 all_old = False
                 continue
+            recent = max(st.st_mtime, _arrived(entry.path, st)) > cutoff
             if leaf:
-                if st.st_mtime > cutoff:
+                if recent:
                     all_old = False
                 else:
                     out.append(entry.path)
@@ -1601,7 +1618,7 @@ def _cache_children(path: str, deadline: float | None = None) -> list[str] | Non
                 continue
             inner: list[str] = []
             whole = collect(entry.path, depth + 1, inner)
-            if whole and st.st_mtime <= cutoff:
+            if whole and not recent:
                 out.append(entry.path)
             else:
                 all_old = False
@@ -2908,12 +2925,12 @@ class DiskAnalyzerApp(ctk.CTk):
 
     def _bind_shortcuts(self) -> None:
         def in_table() -> bool:
-            return self.focus_get() is self.tree
+            return self.focus_get() is self.tree and self.view not in ("summary", "map")
 
         self.bind("<Delete>", lambda e: self._delete_checked(False) if in_table() else None)
         self.bind("<Shift-Delete>", lambda e: self._delete_checked(True) if in_table() else None)
         self.bind("<Control-a>", lambda e: (self._check_all_visible(), "break")[1] if in_table() else None)
-        self.bind("<Control-f>", lambda e: self.search_entry.focus_set())
+        self.bind("<Control-f>", lambda e: self.search_entry.focus_set() if self.search_entry.winfo_ismapped() else None)
         self.bind("<Alt-Left>", lambda e: self._go_back())
         self.bind("<Alt-Right>", lambda e: self._go_forward())
 
@@ -2990,7 +3007,7 @@ class DiskAnalyzerApp(ctk.CTk):
         self._future.clear()
         if self.view.startswith("insight:") or self.view == "dups":
             self.view = "summary"
-            self._show_view_widgets()
+        self._show_view_widgets()  # also disables back / forward: the history was just cleared
         self.map_view.set_tree(None, None)
 
         self._set_progress(0.0, "determinate" if is_drive_root(self.scan_root) else "indeterminate")
@@ -3100,12 +3117,16 @@ class DiskAnalyzerApp(ctk.CTk):
         self._refresh_view()
         self._update_summary()
         self._set_buttons_state()
+        if self.view == "dups" and self.dup_groups is None and not info["stopped"]:
+            self._start_dups()  # the Duplicates page was opened while the scan was running
 
     def _on_msg_scan_error(self, text: str) -> None:
         self.busy = None
         self._set_progress(0.0)
         self._set_status("status_error", msg=text)
         self._render_insights()
+        self._refresh_view()
+        self._update_summary()
         self._set_buttons_state()
         dialogs.showerror(t("dlg_scan_error_title"), text, parent=self)
 
@@ -3116,7 +3137,7 @@ class DiskAnalyzerApp(ctk.CTk):
     def _on_msg_dup_done(self, groups, stopped) -> None:
         self.busy = None
         self._set_progress(1.0)
-        self.dup_groups = groups
+        self.dup_groups = None if stopped else groups  # partial results: the search can be started again
         wasted = sum(size * (len(files) - 1) for size, files in groups)
         if stopped:
             self._set_status("status_dups_stopped")
@@ -3564,7 +3585,9 @@ class DiskAnalyzerApp(ctk.CTk):
     def _dup_keeper(files: list) -> str:
         """The 'original': a copy outside Downloads (a second download is the usual extra copy), then the one
         created first, then the shortest path."""
-        return min(files, key=lambda f: (os.path.normcase(f[0]).startswith(DOWNLOADS_PREFIX), f[2], len(f[0])))[0]
+        return min(files, key=lambda f: (check_path_safety(f[0])[0] == BLOCK,  # a copy that can't be deleted is
+                                         os.path.normcase(f[0]).startswith(DOWNLOADS_PREFIX),  # never the one kept
+                                         f[2], len(f[0])))[0]
 
     def _smart_select(self) -> None:
         count = 0
@@ -3619,12 +3642,15 @@ class DiskAnalyzerApp(ctk.CTk):
         self._update_explain()
         self.back_btn.configure(state="normal" if self._history else "disabled")
         self.forward_btn.configure(state="normal" if self._future else "disabled")
-        for widget, shown in ((self.filter_seg, self.view == "files"), (self.search_entry, self.view != "summary"),
-                              (self.select_all_btn, self.view not in ("summary", "map"))):
+        table = self.view not in ("summary", "map")
+        for widget, shown in ((self.filter_seg, self.view == "files"), (self.search_entry, table),
+                              (self.select_all_btn, table)):
             if shown:
                 widget.grid()
             else:
                 widget.grid_remove()
+        if not table and self.focus_get() in (self.tree, self.search_entry._entry):
+            self.focus_set()  # keys must not act on a table or search box that is not on screen
         self.after_idle(self._fit_header)
 
     def _on_filter(self, label: str) -> None:
@@ -3919,6 +3945,8 @@ class DiskAnalyzerApp(ctk.CTk):
             return None
 
     def _on_heading_click(self, col: str) -> None:
+        if self.view == "dups":  # rows stay grouped by copy
+            return
         if self.sort_col == col:
             self.sort_reverse = not self.sort_reverse
         else:
@@ -4038,7 +4066,7 @@ class DiskAnalyzerApp(ctk.CTk):
         if self.view == "map":
             if self.map_view.selected:
                 return self.map_view.selected
-        else:
+        elif self.view != "summary":  # the table is hidden there: its rows are not what the user sees
             focus = self.tree.focus() or next(iter(self.tree.selection()), None)
             if focus in self.iid_rows:
                 row = self.iid_rows[focus]
@@ -4327,12 +4355,15 @@ class DiskAnalyzerApp(ctk.CTk):
                     rows.append(row)
             ins["rows"] = rows
 
+        last_copies = set()
         if self.dup_groups:
             groups = []
             for size, files in self.dup_groups:
                 files = [f for f in files if keep_file(f[0])]
                 if len(files) > 1:
                     groups.append((size, files))
+                elif files:
+                    last_copies.add(files[0][0])  # its other copies are gone: it must not stay ticked
             self.dup_groups = groups
 
         for path, freed, _, fully in entries:
@@ -4340,7 +4371,7 @@ class DiskAnalyzerApp(ctk.CTk):
 
         checked = {}
         for path, (size, is_dir) in self.checked.items():
-            if path in affected or (touched(path) and not os.path.lexists(path)):
+            if path in affected or path in last_copies or (touched(path) and not os.path.lexists(path)):
                 continue
             checked[path] = [max(0, size - freed_inside(path)) if is_dir else size, is_dir]
         self.checked = checked

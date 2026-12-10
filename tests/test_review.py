@@ -36,6 +36,17 @@ da._empty_folder(cache, permanent=True)
 assert os.path.exists(fresh) and not os.path.exists(stale) and not os.path.exists(os.path.join(cache, "gone"))
 print("cache: recent files deep inside are kept")
 
+# 1b) a file that just arrived with an old modified date (extracted from an archive, copied) is kept too
+from _common import real_utime
+extracted = mk("apps/Some/Cache/Temp1_report.zip/report.docx")
+long_ago = time.time() - 30 * DAY
+real_utime(extracted, (long_ago, long_ago))                       # old date, but the file is new here
+children = da._cache_children(cache)
+assert not any(extracted == c or extracted.startswith(c + os.sep) for c in children), children
+da._empty_folder(cache, permanent=True)
+assert os.path.exists(extracted)
+print("cache: a file just extracted with an old date is kept")
+
 # 2) crash dumps and big logs only where programs keep them
 as_app_data(os.path.join(tmp, "appdata"))
 assert da._diagnostic_place(os.path.join(tmp, "appdata", "App", "logs", "x.log"))
