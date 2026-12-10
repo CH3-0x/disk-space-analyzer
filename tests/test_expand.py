@@ -69,7 +69,19 @@ click(iid_of(big, top=True), "name", tree.bbox(iid_of(big, top=True), "name")[2]
 assert is_open(big)
 x, y, w, h = tree.bbox(iid_of(big, top=True), "name")
 app._on_tree_double_click(types.SimpleNamespace(x=x + arrow_dx(iid_of(big, top=True)), y=y + h // 2))
-assert not opened and is_open(big)
+assert not opened and not is_open(big)  # the second click of a double click closes it again
+
+# quick clicks on the arrow without moving the mouse: each one opens or closes the folder
+x, y, w, h = tree.bbox(iid_of(big, top=True), "name")
+for n, when in enumerate(range(200000, 201000, 150)):  # 150 ms apart: Tk pairs them into double clicks
+    tree.event_generate("<ButtonPress-1>", x=x + arrow_dx(iid_of(big, top=True)), y=y + h // 2, time=when)
+    tree.event_generate("<ButtonRelease-1>", x=x + arrow_dx(iid_of(big, top=True)), y=y + h // 2, time=when + 20)
+    app.update()
+    assert is_open(big) == (n % 2 == 0), n
+assert not opened
+if not is_open(big):
+    click(iid_of(big, top=True), "name", arrow_dx(iid_of(big, top=True)))
+assert is_open(big)
 
 # a child row is checked by its check box, and the expansion survives the re-render
 click(iid_of(c_bin), "check")

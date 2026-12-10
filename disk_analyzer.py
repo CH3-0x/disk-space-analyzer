@@ -4474,8 +4474,10 @@ class DiskAnalyzerApp(ctk.CTk):
         return abs(x - (box[0] + box[2] / 2)) <= reach
 
     def _on_tree_double_click(self, event):
-        if self._arrow_at(event.x, event.y):
-            return "break"  # the first click of the two already expanded or collapsed the row
+        arrow = self._arrow_at(event.x, event.y)
+        if arrow:  # quick clicks on the arrow reach here from the second one on: each one opens or closes it
+            self._toggle_expand(arrow)
+            return "break"
         if (self.tree.identify_region(event.x, event.y) == "cell" and self._column_at(event.x) != "check"
                 and self.tree.identify_row(event.y) in self.iid_rows):
             self._open_location()
