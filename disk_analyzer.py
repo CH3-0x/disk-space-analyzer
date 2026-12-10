@@ -20,6 +20,7 @@ import time
 import tkinter as tk
 import urllib.request
 import webbrowser
+import zipfile
 import tkinter.font as tkfont
 from collections import namedtuple
 from tkinter import filedialog, messagebox, ttk
@@ -39,6 +40,7 @@ APP_NAME = "DiskSpaceAnalyzer"
 APP_VERSION = "1.2.0"
 RELEASES_API = "https://api.github.com/repos/CH3-0x/disk-space-analyzer/releases/latest"
 RELEASES_PAGE = "https://github.com/CH3-0x/disk-space-analyzer/releases/latest"
+RELEASES_DOWNLOAD = "https://github.com/CH3-0x/disk-space-analyzer/releases/download/"
 
 MB = 1024 ** 2
 GB = 1024 ** 3
@@ -106,6 +108,29 @@ STRINGS: dict[str, tuple[str, str]] = {
     "upd_title": ("التحديثات", "Updates"),
     "upd_checking": ("جارٍ التحقق…", "Checking…"),
     "upd_latest": ("لديك أحدث إصدار ({current}).", "You have the latest version ({current})."),
+    "upd_new_auto": ("يتوفر إصدار جديد: {new}\nالإصدار الحالي لديك: {current}\n\nهل تريد تنزيله وتثبيته الآن؟ ({size})",
+                     "A new version is available: {new}\nYour version: {current}\n\nDownload and install it now? ({size})"),
+    "upd_downloading": ("جارٍ تنزيل التحديث… {pct}%", "Downloading the update… {pct}%"),
+    "upd_installing": ("جارٍ تثبيت التحديث…", "Installing the update…"),
+    "upd_done": ("تم اكتمال التحديث بنجاح", "The update completed successfully"),
+    "upd_done_hint": ("أعد تشغيل البرنامج لاستخدام الإصدار {new}.", "Restart the app to use version {new}."),
+    "upd_restart": ("إعادة تشغيل البرنامج", "Restart the app"),
+    "upd_later": ("لاحقاً", "Later"),
+    "status_upd_done": ("تم التحديث إلى الإصدار {new}. أعد تشغيل البرنامج لاستخدامه.",
+                        "Updated to version {new}. Restart the app to use it."),
+    "status_upd_failed": ("لم يكتمل التحديث، ولم يتغير شيء.", "The update did not complete; nothing was changed."),
+    "upd_not_done": ("لم يكتمل التحديث، ولم يتغير شيء في البرنامج.\n{reason}\n\nهل تريد فتح صفحة التنزيل لتحديثه يدوياً؟",
+                     "The update did not complete, and nothing in the app was changed.\n{reason}\n\n"
+                     "Open the download page to update it by hand?"),
+    "upd_err_net": ("انقطع الاتصال أثناء التنزيل.", "The connection was lost during the download."),
+    "upd_err_hash": ("الملف الذي تم تنزيله لا يطابق الأصل المنشور.", "The downloaded file does not match the published one."),
+    "upd_err_bad": ("ملف التحديث غير صالح.", "The update file is not valid."),
+    "upd_err_write": ("لا يمكن الكتابة في مجلد البرنامج.", "The app's folder cannot be written to."),
+    "upd_err_space": ("لا توجد مساحة كافية على القرص.", "There is not enough free space on the disk."),
+    "upd_err_files": ("تعذّر استبدال ملفات البرنامج.", "The app's files could not be replaced."),
+    "upd_busy_close": ("يجري تحديث البرنامج الآن. إن أغلقته سيتوقف التحديث ويبقى الإصدار الحالي كما هو.\n\nهل تريد الإغلاق؟",
+                       "The app is being updated. Closing it stops the update and keeps the current version as it is.\n\n"
+                       "Close anyway?"),
     "upd_new": ("يتوفر إصدار جديد: {new}\nالإصدار الحالي لديك: {current}\n\nهل تريد فتح صفحة التنزيل؟",
                 "A new version is available: {new}\nYour version: {current}\n\nOpen the download page?"),
     "upd_failed": ("تعذّر التحقق من التحديثات. تأكد من اتصالك بالإنترنت وحاول مرة أخرى.",
@@ -1963,8 +1988,9 @@ def version_tuple(tag: str) -> tuple[int, int, int]:
     return tuple(int(part) for part in match.groups())
 
 
-def fetch_latest_version(timeout: float = 10) -> str:
-    """The newest release's version tag. Nothing about the computer or its files is sent."""
+def fetch_latest_release(timeout: float = 10) -> tuple[str, dict | None]:
+    """The newest release's version tag, and its Windows download when it can be checked: its address, size
+    and SHA-256 as GitHub reports them (None otherwise). Nothing about the computer or its files is sent."""
     request = urllib.request.Request(RELEASES_API, headers={"Accept": "application/vnd.github+json",
                                                             "User-Agent": f"{APP_NAME}/{APP_VERSION}"})
     with urllib.request.urlopen(request, timeout=timeout) as response:
@@ -1973,7 +1999,203 @@ def fetch_latest_version(timeout: float = 10) -> str:
     if not isinstance(tag, str):
         raise ValueError("no tag in the reply")
     version_tuple(tag)
-    return tag
+    for item in data.get("assets") or []:
+        if not isinstance(item, dict):
+            continue
+        name, url, size, digest = (item.get(k) for k in ("name", "browser_download_url", "size", "digest"))
+        if (isinstance(name, str) and name.lower().endswith("-windows.zip") and isinstance(url, str)
+                and url.startswith(RELEASES_DOWNLOAD) and isinstance(size, int) and 0 < size <= UPDATE_MAX
+                and isinstance(digest, str) and re.fullmatch(r"sha256:[0-9a-fA-F]{64}", digest)):
+            return tag, {"url": url, "size": size, "sha256": digest[7:].lower()}
+    return tag, None
+
+
+def fetch_latest_version(timeout: float = 10) -> str:
+    return fetch_latest_release(timeout)[0]
+
+
+# ---- updating the Windows app in place ---------------------------------------------------------------------
+# Windows does not let a running program's files be deleted or overwritten, but it does let them be renamed.
+# So each file of the running version becomes "name.old", the new version's file takes its name, and the app
+# carries on from memory. The next start runs the new version, which deletes the .old files.
+
+UPDATE_DIR = "_update"  # inside the app's folder: the download, the unpacked files, the list of .old files
+UPDATE_MAX = 300 * MB
+
+
+class UpdateError(Exception):
+    """An update that stopped with everything put back; `key` says why, in the user's words."""
+
+    def __init__(self, key: str):
+        super().__init__(key)
+        self.key = key
+
+
+def self_update_dir() -> str | None:
+    """The folder of the Windows app (DiskSpaceAnalyzer.exe and _internal) when it can update itself;
+    None when it runs from the source code, which is updated through the release page."""
+    if not IS_WIN or not getattr(sys, "frozen", False):
+        return None
+    return os.path.dirname(os.path.abspath(sys.executable))
+
+
+def download_update(asset: dict, dest: str, progress=None, cancel: threading.Event | None = None) -> None:
+    """Download the release file to `dest`; UpdateError unless it is exactly the published file."""
+    digest, done = hashlib.sha256(), 0
+    request = urllib.request.Request(asset["url"], headers={"User-Agent": f"{APP_NAME}/{APP_VERSION}"})
+    with urllib.request.urlopen(request, timeout=30) as response, open(dest, "wb") as out:
+        while True:
+            if cancel is not None and cancel.is_set():
+                raise UpdateError("upd_err_net")
+            chunk = response.read(256 * 1024)
+            if not chunk:
+                break
+            done += len(chunk)
+            if done > asset["size"]:
+                raise UpdateError("upd_err_hash")
+            digest.update(chunk)
+            out.write(chunk)
+            if progress is not None:
+                progress(done / asset["size"])
+    if done != asset["size"] or digest.hexdigest() != asset["sha256"]:
+        raise UpdateError("upd_err_hash")
+
+
+def _program_files(folder: str) -> list[str]:
+    """The app's own files in `folder`, relative: the exe and everything in _internal. Anything else someone
+    put in the folder is not the app's, and is left alone."""
+    exe = APP_NAME + ".exe"
+    files = [exe] if os.path.isfile(os.path.join(folder, exe)) else []
+    for root, _dirs, names in os.walk(os.path.join(folder, "_internal")):
+        files.extend(os.path.relpath(os.path.join(root, n), folder) for n in names if not n.endswith(".old"))
+    return files
+
+
+def _extract_update(zip_path: str, staging: str) -> str:
+    """Unpack the download into `staging`; returns the folder holding the new exe and its _internal."""
+    try:
+        with zipfile.ZipFile(zip_path) as archive:
+            for info in archive.infolist():
+                name = info.filename.replace("\\", "/")
+                parts = [p for p in name.split("/") if p not in ("", ".")]
+                if name.endswith("/") or not parts:
+                    continue  # a folder entry
+                if name.startswith("/") or any(p == ".." or ":" in p for p in parts):
+                    raise UpdateError("upd_err_bad")
+                dest = os.path.join(staging, *parts)
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                with archive.open(info) as src, open(dest, "wb") as out:
+                    shutil.copyfileobj(src, out)
+    except zipfile.BadZipFile:
+        raise UpdateError("upd_err_bad") from None
+    roots = [root for root, _dirs, names in os.walk(staging)
+             if APP_NAME + ".exe" in names and os.path.isdir(os.path.join(root, "_internal"))]
+    if len(roots) != 1:
+        raise UpdateError("upd_err_bad")
+    return roots[0]
+
+
+def _free_old_name(path: str) -> str:
+    """name.old, or name.1.old when a locked name.old from an earlier update is still there."""
+    candidate, n = path + ".old", 0
+    while os.path.lexists(candidate):
+        try:
+            os.remove(candidate)
+        except OSError:
+            n += 1
+            candidate = f"{path}.{n}.old"
+    return candidate
+
+
+def _update_journal(folder: str) -> str:
+    return os.path.join(folder, UPDATE_DIR, "old-files.json")
+
+
+def _journal_entries(folder: str) -> list[str]:
+    try:
+        with open(_update_journal(folder), "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return []
+    return [p for p in data if isinstance(p, str)] if isinstance(data, list) else []
+
+
+def _save_journal(folder: str, entries: list[str]) -> None:
+    tmp = _update_journal(folder) + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(entries, fh)
+    os.replace(tmp, _update_journal(folder))
+
+
+def apply_update(zip_path: str, folder: str) -> None:
+    """Put the downloaded version's files in place of the app in `folder`. Every old file is renamed to .old
+    and listed, to be deleted once the new version has started; on any failure everything is put back."""
+    staging = os.path.join(folder, UPDATE_DIR, "new")
+    renamed: list[tuple[str, str]] = []
+    placed: list[str] = []
+    try:
+        shutil.rmtree(staging, ignore_errors=True)
+        root = _extract_update(zip_path, staging)
+        new_files = _program_files(root)
+        for rel in _program_files(folder):
+            path = os.path.join(folder, rel)
+            old = _free_old_name(path)
+            os.rename(path, old)
+            renamed.append((path, old))
+        for rel in new_files:
+            dest = os.path.join(folder, rel)
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            os.replace(os.path.join(root, rel), dest)
+            placed.append(dest)
+        _save_journal(folder, _journal_entries(folder) + [os.path.relpath(old, folder) for _, old in renamed])
+    except (OSError, UpdateError) as exc:
+        for dest in reversed(placed):
+            try:
+                os.remove(dest)
+            except OSError:
+                pass
+        for path, old in reversed(renamed):
+            try:
+                os.rename(old, path)
+            except OSError:
+                pass
+        if isinstance(exc, UpdateError):
+            raise
+        raise UpdateError("upd_err_files") from exc
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+
+def finish_update(folder: str) -> int:
+    """Run by the new version once it has started: delete the old version's .old files and the folders they
+    leave empty. Files still in use stay listed for the next start. Returns how many are left."""
+    base = os.path.join(os.path.abspath(folder), "")
+    left = []
+    for rel in _journal_entries(folder):
+        path = os.path.abspath(os.path.join(folder, rel))
+        if not path.endswith(".old") or not path.startswith(base):
+            continue  # only what an update renamed, inside the app's own folder
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass
+        except OSError:
+            left.append(rel)
+    internal = os.path.join(folder, "_internal")
+    for root, _dirs, _names in os.walk(internal, topdown=False):
+        if root != internal:
+            try:
+                os.rmdir(root)  # only succeeds when empty: a folder only the old version had
+            except OSError:
+                pass
+    if left:
+        try:
+            _save_journal(folder, left)
+        except OSError:
+            pass
+    else:
+        shutil.rmtree(os.path.join(folder, UPDATE_DIR), ignore_errors=True)
+    return len(left)
 
 
 def reveal_in_file_manager(path: str) -> None:
@@ -2447,6 +2669,9 @@ class DiskAnalyzerApp(ctk.CTk):
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self._bind_shortcuts()
         self.after(UI_POLL_MS, self._poll_queue)
+        self._updated_to: str | None = None  # a version already put in place, waiting for a restart
+        if self_update_dir():
+            self.after(3000, self._clean_old_version)
 
 
     def _set_icon(self) -> None:
@@ -3066,12 +3291,15 @@ class DiskAnalyzerApp(ctk.CTk):
 
     def _check_updates(self) -> None:
         # the app's only connection to the internet, and only when the user asks for it
-        if getattr(self, "_update_thread", None) and self._update_thread.is_alive():
+        if getattr(self, "_update_thread", None) and self._update_thread.is_alive() or self.busy == "update":
+            return
+        if self._updated_to:  # already installed: only the restart is left
+            self._offer_restart()
             return
 
         def work() -> None:
             try:
-                self.msg_q.put(("update_result", fetch_latest_version(), None))
+                self.msg_q.put(("update_result", fetch_latest_release(), None))
             except Exception as exc:
                 self.msg_q.put(("update_result", None, exc))
         self.configure(cursor="watch")
@@ -3079,17 +3307,168 @@ class DiskAnalyzerApp(ctk.CTk):
         self._update_thread.start()
         self.update_btn.configure(text=self._update_label(), state="disabled")
 
-    def _on_msg_update_result(self, tag: str | None, error: Exception | None) -> None:
+    def _on_msg_update_result(self, release: tuple | None, error: Exception | None) -> None:
         self._update_thread.join(1)
         self.configure(cursor="")
         self.update_btn.configure(text=self._update_label(), state="normal")
-        if error is not None or tag is None:
+        if error is not None or release is None:
             dialogs.showinfo(t("upd_title"), t("upd_failed"), parent=self)
-        elif version_tuple(tag) > version_tuple(APP_VERSION):
-            if dialogs.askyesno(t("upd_title"), t("upd_new", new=tag.lstrip("vV"), current=APP_VERSION), parent=self):
-                webbrowser.open(RELEASES_PAGE)
-        else:
+            return
+        tag, asset = release
+        new = tag.lstrip("vV")
+        if version_tuple(tag) <= version_tuple(APP_VERSION):
             dialogs.showinfo(t("upd_title"), t("upd_latest", current=APP_VERSION), parent=self)
+        elif self_update_dir() and asset:  # the Windows app installs it itself
+            if dialogs.askyesno(t("upd_title"), t("upd_new_auto", new=new, current=APP_VERSION,
+                                                  size=human_size(asset["size"])), parent=self):
+                self._start_update(new, asset, self_update_dir())
+        elif dialogs.askyesno(t("upd_title"), t("upd_new", new=new, current=APP_VERSION), parent=self):
+            webbrowser.open(RELEASES_PAGE)  # from the source code, or no file that can be checked
+
+    def _start_update(self, new: str, asset: dict, folder: str) -> None:
+        if self.busy:
+            self._set_status("status_busy")
+            return
+        self.busy = "update"
+        self._update_cancel = threading.Event()
+        self._set_buttons_state()
+        self.update_btn.configure(state="disabled")
+        self._set_progress(0.0)
+        self._set_status("upd_downloading", pct="0")
+
+        def work() -> None:
+            zip_path = os.path.join(folder, UPDATE_DIR, "update.zip")
+            try:
+                try:
+                    os.makedirs(os.path.join(folder, UPDATE_DIR), exist_ok=True)
+                except OSError:
+                    raise UpdateError("upd_err_write") from None
+                if shutil.disk_usage(folder).free < 3 * asset["size"]:
+                    raise UpdateError("upd_err_space")
+                shown = [-1]
+
+                def progress(fraction: float) -> None:
+                    pct = int(fraction * 100)
+                    if pct != shown[0]:
+                        shown[0] = pct
+                        self.msg_q.put(("update_progress", fraction))
+                try:
+                    download_update(asset, zip_path, progress, self._update_cancel)
+                except OSError:
+                    raise UpdateError("upd_err_net") from None
+                if self._update_cancel.is_set():
+                    raise UpdateError("upd_err_net")
+                self.msg_q.put(("update_progress", None))
+                apply_update(zip_path, folder)
+                self.msg_q.put(("update_done", new, None))
+            except UpdateError as exc:
+                self.msg_q.put(("update_done", new, exc.key))
+            except Exception:
+                self.msg_q.put(("update_done", new, "upd_err_files"))
+            finally:
+                try:
+                    os.remove(zip_path)
+                except OSError:
+                    pass
+        self._update_job = threading.Thread(target=work, daemon=True)
+        self._update_job.start()
+
+    def _on_msg_update_progress(self, fraction: float | None) -> None:
+        if fraction is None:
+            self._set_progress(1.0)
+            self._set_status("upd_installing")
+        else:
+            self._set_progress(fraction)
+            self._set_status("upd_downloading", pct=str(int(fraction * 100)))
+
+    def _on_msg_update_done(self, new: str, error: str | None) -> None:
+        self._update_job.join(5)
+        self.busy = None
+        self._set_buttons_state()
+        self.update_btn.configure(state="normal")
+        if error:
+            self._set_progress(0.0)
+            self._set_status("status_upd_failed")
+            if not self._update_cancel.is_set() and dialogs.askyesno(
+                    t("upd_title"), t("upd_not_done", reason=t(error)), parent=self):
+                webbrowser.open(RELEASES_PAGE)
+            return
+        self._updated_to = new
+        self._set_progress(1.0)
+        self._set_status("status_upd_done", new=new)
+        self._offer_restart()
+
+    def _offer_restart(self) -> None:
+        if self._ask_restart(self._updated_to):
+            self._restart()
+
+    def _ask_restart(self, new: str) -> bool:
+        """«The update completed successfully», with Restart the app / Later. True for Restart."""
+        win = ctk.CTkToplevel(self)
+        win.title(t("upd_title"))
+        win.resizable(False, False)
+        win.transient(self)
+        if IS_WIN:
+            win.after(250, lambda: win.iconbitmap(resource_path("icon.ico")))  # CTk sets its own icon first
+        answer = [False]
+
+        def close(value: bool) -> None:
+            answer[0] = value
+            win.grab_release()
+            win.destroy()
+
+        body = ctk.CTkFrame(win, fg_color="transparent")
+        body.pack(padx=28, pady=(24, 20))
+        ctk.CTkLabel(body, text=t("upd_done"), font=self._font(16, "bold"), text_color=TEXT).pack()
+        ctk.CTkLabel(body, text=rtl(t("upd_done_hint", new=new)), font=self._font(13), text_color=MUTED).pack(pady=(6, 18))
+        buttons = ctk.CTkFrame(body, fg_color="transparent")
+        buttons.pack()
+        restart = ctk.CTkButton(buttons, text=t("upd_restart"), height=34, font=self._font(13, "bold"),
+                                fg_color=ACCENT_BTN, hover_color=ACCENT_BTN_HOVER, text_color="#ffffff",
+                                command=lambda: close(True))
+        restart.pack(side=self.start_side, padx=6)
+        ctk.CTkButton(buttons, text=t("upd_later"), height=34, width=100, font=self._font(13),
+                      fg_color="transparent", border_width=1, border_color=BORDER, hover_color=HOVER,
+                      text_color=TEXT, command=lambda: close(False)).pack(side=self.start_side, padx=6)
+        win.protocol("WM_DELETE_WINDOW", lambda: close(False))
+        win.bind("<Escape>", lambda e: close(False))
+        win.update_idletasks()
+        x = self.winfo_rootx() + (self.winfo_width() - win.winfo_reqwidth()) // 2
+        y = self.winfo_rooty() + (self.winfo_height() - win.winfo_reqheight()) // 3
+        win.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+        try:
+            win.wait_visibility()
+            win.grab_set()
+        except tk.TclError:
+            pass
+        restart.focus_set()
+        self.wait_window(win)
+        return answer[0]
+
+    def _restart(self) -> None:
+        """Start the app again (now the new version, at the same place) and close this one."""
+        exe = sys.executable
+        flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        try:
+            # PYINSTALLER_RESET_ENVIRONMENT: the new process is a fresh app, not a child of this one
+            subprocess.Popen([exe], cwd=os.path.dirname(exe), close_fds=True, creationflags=flags,
+                             env=dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1"))
+        except OSError:
+            dialogs.showinfo(t("upd_title"), t("status_upd_done", new=self._updated_to), parent=self)
+            return
+        self._on_close()
+
+    def _clean_old_version(self) -> None:
+        """The previous version's renamed files go once this one has started; a file still in use (the old
+        app was just closing) is tried again a little later, then at the next start."""
+        folder = self_update_dir()
+
+        def work() -> None:
+            for _ in range(10):
+                if not finish_update(folder):
+                    return
+                time.sleep(3)
+        threading.Thread(target=work, daemon=True).start()
 
     def _on_msg_progress(self, files, dirs, total, errors, current, fraction, elapsed) -> None:
         self.scanned_files, self.scanned_bytes, self.skipped = files, total, errors
@@ -4420,6 +4799,11 @@ class DiskAnalyzerApp(ctk.CTk):
     def _on_close(self) -> None:
         if self.busy == "delete" and not dialogs.askyesno(t("dlg_busy_title"), t("dlg_busy_msg"), parent=self):
             return
+        if self.busy == "update":
+            if not dialogs.askyesno(t("upd_title"), t("upd_busy_close"), parent=self):
+                return
+            self._update_cancel.set()
+            self._update_job.join(60)  # a download stops at once; files being swapped are finished or put back
         self.stop_event.set()
         self.destroy()
 

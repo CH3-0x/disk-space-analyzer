@@ -101,9 +101,9 @@ assert app.update_btn.cget("state") == "normal" and app.update_btn.cget("text") 
 # while it is asking, the button says so and can't be pressed twice
 replies.append({"tag_name": "v%d.%d.%d" % current})
 shown.clear()
-real_fetch = da.fetch_latest_version
+real_fetch = da.fetch_latest_release
 gate = __import__("threading").Event()
-da.fetch_latest_version = lambda: (gate.wait(5), real_fetch())[1]
+da.fetch_latest_release = lambda: (gate.wait(5), real_fetch())[1]
 app.update_btn.invoke()
 assert app.update_btn.cget("state") == "disabled" and "Checking" in app.update_btn.cget("text")
 app.update_btn.invoke()  # ignored
@@ -111,7 +111,7 @@ gate.set()
 end = time.time() + 10
 while not shown and time.time() < end:
     app.update(); time.sleep(0.02)
-da.fetch_latest_version = real_fetch
+da.fetch_latest_release = real_fetch
 assert len(shown) == 1 and app.update_btn.cget("state") == "normal"
 
 # Arabic text for the menu entry and the answer

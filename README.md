@@ -128,7 +128,7 @@ A desktop app for Windows and Linux that shows what is filling your drive, so yo
 
 ## Privacy
 
-The app works offline and sends nothing anywhere. Only when you press the Check for updates button at the bottom of the side bar does it ask GitHub for the latest version number. It keeps your settings and your last scan on your computer:
+The app works offline and sends nothing anywhere. Only when you press the Check for updates button at the bottom of the side bar does it ask GitHub for the latest version number. If there is a newer one, the Windows app asks before downloading it, checks that the file matches the published one, and then installs it in place. It keeps your settings and your last scan on your computer:
 
 - Windows: %APPDATA%\DiskSpaceAnalyzer
 - Linux: ~/.config/DiskSpaceAnalyzer
