@@ -2175,6 +2175,9 @@ def apply_update(zip_path: str, folder: str, exe_name: str = APP_NAME + ".exe") 
         shutil.rmtree(staging, ignore_errors=True)
 
 
+UPDATE_LOCK = threading.Lock()  # the start-up clean-up and an update never touch the update folder together
+
+
 def finish_update(folder: str) -> int:
     """Run by the new version once it has started: delete the old version's .old files and the folders they
     leave empty. Files still in use stay listed for the next start. Returns how many are left."""
@@ -2659,6 +2662,7 @@ class DiskAnalyzerApp(ctk.CTk):
         self.msg_q: queue.Queue = queue.Queue()
         self.stop_event = threading.Event()
         self.busy: str | None = None
+        self._update_started = False  # once an update starts, the start-up clean-up stops for good
         self.scan_root: str | None = None
         self.scan_info: dict | None = None
         self.results: dict[str, list] = self._empty_results()
@@ -3367,6 +3371,8 @@ class DiskAnalyzerApp(ctk.CTk):
             self._set_status("status_busy")
             return
         self.busy = "update"
+        with UPDATE_LOCK:  # waits for a clean-up that is under way, and stops any later one
+            self._update_started = True
         self._update_cancel = threading.Event()
         self._set_buttons_state()
         self.update_btn.configure(state="disabled")
@@ -3502,8 +3508,11 @@ class DiskAnalyzerApp(ctk.CTk):
 
         def work() -> None:
             for _ in range(10):
-                if not finish_update(folder):
-                    return
+                with UPDATE_LOCK:
+                    if self._update_started:
+                        return  # a new update is using the folder now: leave it alone
+                    if not finish_update(folder):
+                        return
                 time.sleep(3)
         threading.Thread(target=work, daemon=True).start()
 

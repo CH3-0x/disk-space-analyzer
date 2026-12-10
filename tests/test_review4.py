@@ -1,5 +1,6 @@
-"""Fixes from the fourth review: a drive that does not answer, a renamed exe, WSL advice. Windows and Linux."""
-import hashlib, io, os, shutil, tempfile, threading, time, zipfile
+"""Fixes from the fourth review: a drive that does not answer, a renamed exe, the start-up clean-up during an
+update, WSL advice. Windows and Linux."""
+import hashlib, io, os, shutil, tempfile, threading, time, types, zipfile
 from _common import da
 
 tmp = tempfile.mkdtemp(prefix="dsa_rev4_")
@@ -53,6 +54,23 @@ for lang in ("ar", "en"):
     assert "docker system prune" in da.t("kf_docker_d")
 da.set_language("en")
 assert "compacted" in da.t("kf_docker_d")
+
+# 4) the start-up clean-up leaves the update folder alone once an update has started in this session
+class RunNow:  # runs the clean-up's thread at once, so the test can look right after it
+    def __init__(self, target, daemon=None): self.target = target
+    def start(self): self.target()
+real_thread, real_dir = da.threading.Thread, da.self_update_dir
+da.threading.Thread, da.self_update_dir = RunNow, lambda: app_dir
+fresh = os.path.join(app_dir, da.UPDATE_DIR, "new", "DiskSpaceAnalyzer.exe")
+try:
+    for started in (True, False):
+        os.makedirs(os.path.dirname(fresh), exist_ok=True)
+        open(fresh, "wb").write(b"just downloaded")
+        da.DiskAnalyzerApp._clean_old_version(types.SimpleNamespace(_update_started=started))
+        assert os.path.exists(fresh) == started, started  # kept during an update, tidied otherwise
+finally:
+    da.threading.Thread, da.self_update_dir = real_thread, real_dir
+print("update: the start-up clean-up never removes a download in progress")
 
 shutil.rmtree(tmp, ignore_errors=True)
 print("REVIEW 4 OK")
