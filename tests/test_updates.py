@@ -52,15 +52,17 @@ for view in ("summary", "files", "folders", "map", "dups"):
 app.update()
 assert requests == [], requests
 
+# a button always on screen in the side bar, no longer hidden in the More menu
 labels = [app.more_menu.entrycget(i, "label") for i in range(app.more_menu.index("end") + 1)
           if app.more_menu.type(i) == "command"]
-assert labels[-1] == "Check for updates", labels
+assert "Check for updates" not in labels, labels
+assert app.update_btn.winfo_manager() == "pack" and app.update_btn.cget("text") == "↻  Check for updates"
 
 
 def check(reply):
     replies.append(reply)
     shown.clear(); opened.clear()
-    app._check_updates()
+    app.update_btn.invoke()  # the user's click
     end = time.time() + 10
     while not shown and time.time() < end:
         app.update(); time.sleep(0.02)
@@ -94,10 +96,27 @@ for reply in (OSError("offline"), {"message": "Not Found"}, {"tag_name": "nightl
     kind, message = check(reply)
     assert kind == "info" and "Could not check" in message and opened == [], (reply, message)
 assert str(app.cget("cursor")) == ""
+assert app.update_btn.cget("state") == "normal" and app.update_btn.cget("text") == "↻  Check for updates"
+
+# while it is asking, the button says so and can't be pressed twice
+replies.append({"tag_name": "v%d.%d.%d" % current})
+shown.clear()
+real_fetch = da.fetch_latest_version
+gate = __import__("threading").Event()
+da.fetch_latest_version = lambda: (gate.wait(5), real_fetch())[1]
+app.update_btn.invoke()
+assert app.update_btn.cget("state") == "disabled" and "Checking" in app.update_btn.cget("text")
+app.update_btn.invoke()  # ignored
+gate.set()
+end = time.time() + 10
+while not shown and time.time() < end:
+    app.update(); time.sleep(0.02)
+da.fetch_latest_version = real_fetch
+assert len(shown) == 1 and app.update_btn.cget("state") == "normal"
 
 # Arabic text for the menu entry and the answer
 app._on_language("العربية")
-assert app.more_menu.entrycget(app.more_menu.index("end"), "label") == da.visual("التحقق من وجود تحديث")
+assert app.update_btn.cget("text") == da.visual("التحقق من وجود تحديث") + "  ↻"
 kind, message = check({"tag_name": "v%d.%d.%d" % current})
 assert "لديك أحدث إصدار" in message
 app.destroy()

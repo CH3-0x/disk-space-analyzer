@@ -104,6 +104,7 @@ STRINGS: dict[str, tuple[str, str]] = {
     "export": ("⤓  تصدير CSV", "⤓  Export CSV"),
     "menu_updates": ("التحقق من وجود تحديث", "Check for updates"),
     "upd_title": ("التحديثات", "Updates"),
+    "upd_checking": ("جارٍ التحقق…", "Checking…"),
     "upd_latest": ("لديك أحدث إصدار ({current}).", "You have the latest version ({current})."),
     "upd_new": ("يتوفر إصدار جديد: {new}\nالإصدار الحالي لديك: {current}\n\nهل تريد فتح صفحة التنزيل؟",
                 "A new version is available: {new}\nYour version: {current}\n\nOpen the download page?"),
@@ -2539,6 +2540,11 @@ class DiskAnalyzerApp(ctk.CTk):
 
         settings = ctk.CTkFrame(side, fg_color="transparent")
         settings.pack(side="bottom", fill="x", padx=16, pady=(8, 16))
+        self.update_btn = ctk.CTkButton(settings, text=self._update_label(), font=self._font(12), height=30,
+                                        corner_radius=8, fg_color="transparent", border_width=1, border_color=BORDER,
+                                        hover_color=HOVER, text_color=TEXT, text_color_disabled=MUTED,
+                                        command=self._check_updates)
+        self.update_btn.pack(fill="x", pady=(0, 12))
         self.theme_switch = ctk.CTkSwitch(settings, text=t("dark_mode"), font=self._font(12), text_color=TEXT,
                                           progress_color=ACCENT_BTN, command=self._toggle_theme)
         if ctk.get_appearance_mode() == "Dark":
@@ -2907,8 +2913,6 @@ class DiskAnalyzerApp(ctk.CTk):
         self.more_menu.add_command(label=t("btn_smart"), command=self._smart_select)
         self.more_menu.add_separator()
         self.more_menu.add_command(label=t("export"), command=self._export_csv)
-        self.more_menu.add_separator()
-        self.more_menu.add_command(label=t("menu_updates"), command=self._check_updates)
 
     def _show_more_menu(self) -> None:
         btn = self.more_btn
@@ -3053,6 +3057,13 @@ class DiskAnalyzerApp(ctk.CTk):
             print(f"UI handler error: {exc!r}", file=sys.stderr)
         self.after(UI_POLL_MS, self._poll_queue)
 
+    def _update_label(self) -> str:
+        checking = getattr(self, "_update_thread", None) is not None and self._update_thread.is_alive()
+        text = t("upd_checking" if checking else "menu_updates")
+        if is_rtl() and _BIDI is None:  # Windows draws it as written: the icon goes last to sit on the right
+            return text + "  ↻"
+        return "↻  " + text  # Linux's visual() puts what comes first on the right in Arabic
+
     def _check_updates(self) -> None:
         # the app's only connection to the internet, and only when the user asks for it
         if getattr(self, "_update_thread", None) and self._update_thread.is_alive():
@@ -3066,9 +3077,12 @@ class DiskAnalyzerApp(ctk.CTk):
         self.configure(cursor="watch")
         self._update_thread = threading.Thread(target=work, daemon=True)
         self._update_thread.start()
+        self.update_btn.configure(text=self._update_label(), state="disabled")
 
     def _on_msg_update_result(self, tag: str | None, error: Exception | None) -> None:
+        self._update_thread.join(1)
         self.configure(cursor="")
+        self.update_btn.configure(text=self._update_label(), state="normal")
         if error is not None or tag is None:
             dialogs.showinfo(t("upd_title"), t("upd_failed"), parent=self)
         elif version_tuple(tag) > version_tuple(APP_VERSION):
