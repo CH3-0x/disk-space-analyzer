@@ -22,10 +22,12 @@ A desktop app for Windows and Linux that shows what is filling your drive, so yo
 ## Features
 
 - Shows the largest files and folders, and a map of the drive.
+- Expands any folder in the list with its arrow, to see the folders and files inside it.
 - Suggests what can usually be removed: caches, crash reports, old installers in Downloads, developer leftovers and duplicate files.
 - Explains each suggestion in plain words: what the files are and what happens if you delete them.
 - Finds duplicate files by comparing their contents, not their names.
 - Shows which folders grew since your last scan.
+- Select all with one button, or pick items one by one; nothing is selected for you.
 - Moves files to the trash, or deletes them permanently.
 - Works in English and Arabic, in a light or dark theme.
 
@@ -56,7 +58,7 @@ A desktop app for Windows and Linux that shows what is filling your drive, so yo
 
 ### Windows: ready to run
 
-1. Download DiskSpaceAnalyzer-v1.0.0-windows.zip from the [latest release](https://github.com/CH3-0x/disk-space-analyzer/releases/latest).
+1. Download the file whose name ends in windows.zip from the [latest release](https://github.com/CH3-0x/disk-space-analyzer/releases/latest).
 2. Extract it, open the DiskSpaceAnalyzer folder, and run DiskSpaceAnalyzer.exe. Nothing else needs to be installed.
 3. The first time, Windows may show "Windows protected your PC", because the app is free and not signed with a paid certificate. Press "More info", then "Run anyway".
 
