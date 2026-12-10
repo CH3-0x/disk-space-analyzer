@@ -30,6 +30,7 @@ A desktop app for Windows and Linux that shows what is filling your drive, so yo
 - Select all with one button, or pick items one by one; nothing is selected for you.
 - Moves files to the trash, or deletes them permanently.
 - Works in English and Arabic, in a light or dark theme.
+- The Windows app updates itself with one button, only when you ask.
 
 ## Screenshots
 
