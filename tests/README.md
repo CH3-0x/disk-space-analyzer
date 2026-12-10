@@ -29,7 +29,7 @@ It runs the tests for your system (Windows or Linux) and shows which passed. The
 - test_v2: scanning, duplicate search and deleting, from start to end.
 - test_downloads: old installers are found even when the Downloads folder was moved.
 - test_expand: the arrow on folder rows opens a folder in place, and a folder listed twice opens only where you click; the items inside can be ticked and deleted, protected ones never, and a folder ticked with an item inside it is counted once (Windows).
-- test_folder_icons: folder rows show the app's folder icon on every visible row, lighter on a selected row, moving with the rows when they scroll; a click, double click or right click on the icon acts on its row.
+- test_folder_icons: folder and file rows show their icon on every visible row, lighter on a selected row, moving with the rows when they scroll; a click, double click or right click on the icon acts on its row; the Arabic table keeps the English column order; a click beside the tick box does not tick.
 - test_modern and test_nav: the window, its sidebar, and the back and forward buttons.
 - test_select_all: the "Select all" button above the tables: nothing is ticked until it is clicked, protected items and the original of each duplicate are never selected, "Unselect all" clears only the rows on screen, and the top row still fits a small window.
 - test_self_update: the Windows app installs only the exact published file, swaps its own files in place or puts them all back, deletes the old version's files only after the new one starts, and touches nothing else in its folder.
@@ -72,7 +72,7 @@ python tests/run_tests.py
 - test_v2: الفحص والبحث عن المكررات والحذف، من البداية إلى النهاية.
 - test_downloads: ملفات التثبيت القديمة تُكتشف حتى لو نُقل مجلد التنزيلات.
 - test_expand: السهم بجانب المجلد يفتحه في مكانه، والمجلد الظاهر مرتين يُفتح حيث تضغط فقط، وما بداخله يمكن تحديده وحذفه إلا المحمي منه، والمجلد المحدد مع عنصر بداخله يُحسب مرة واحدة (Windows).
-- test_folder_icons: صفوف المجلدات تُظهر أيقونة المجلد في كل صف ظاهر، وأفتح على الصف المحدد، وتتحرك مع الصفوف عند التمرير؛ والنقر أو النقر المزدوج أو الزر الأيمن على الأيقونة يعمل على صفها.
+- test_folder_icons: صفوف المجلدات والملفات تُظهر أيقونتها في كل صف ظاهر، وأفتح على الصف المحدد، وتتحرك مع الصفوف عند التمرير؛ والنقر أو النقر المزدوج أو الزر الأيمن على الأيقونة يعمل على صفها؛ والجدول العربي بنفس ترتيب أعمدة الإنجليزي؛ والنقر بجانب مربع التحديد لا يحدده.
 - test_modern وtest_nav: النافذة وشريطها الجانبي وزرّا الرجوع والتقدم.
 - test_select_all: زر «تحديد الكل» أعلى الجداول: لا يُحدَّد شيء قبل الضغط عليه، ولا تُحدَّد أبداً العناصر المحمية ولا النسخة الأصلية من كل ملف مكرر، و«إلغاء تحديد الكل» لا يلغي إلا الصفوف الظاهرة، والصف العلوي يتسع في النافذة الصغيرة.
 - test_self_update: برنامج Windows لا يثبّت إلا الملف المنشور نفسه، ويستبدل ملفاته في مكانها أو يعيدها كلها كما كانت، ولا يحذف ملفات الإصدار القديم إلا بعد أن يعمل الجديد، ولا يلمس أي شيء آخر في مجلده.

@@ -126,12 +126,12 @@ print("delete OK")
 click(iid_of(big, top=True), "name", arrow_dx(iid_of(big, top=True)))
 assert not is_open(big) and len(tree.get_children()) == len(app._view_rows())
 
-# Arabic: same arrow (it sits left of the name), Left expands, the click target follows the mirrored column
+# Arabic: the table keeps the English layout, so the same arrow, keys and click target
 app._on_language("العربية"); pump(timeout=0.3); tree = app.tree
 row_big = iid_of(big, top=True)
 assert name(row_big).startswith("▸")
-tree.focus(row_big); key("<Left>"); assert is_open(big)
-key("<Right>"); assert not is_open(big)
+tree.focus(row_big); key("<Right>"); assert is_open(big)
+key("<Left>"); assert not is_open(big)
 click(iid_of(big, top=True), "name", arrow_dx(iid_of(big, top=True))); assert is_open(big)
 app._on_language("English"); pump(timeout=0.3)
 assert is_open(big)                                       # kept across the language switch

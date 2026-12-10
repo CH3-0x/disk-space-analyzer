@@ -38,7 +38,7 @@ except ImportError:
 
 
 APP_NAME = "DiskSpaceAnalyzer"
-APP_VERSION = "1.2.1"
+APP_VERSION = "1.2.2"
 RELEASES_API = "https://api.github.com/repos/CH3-0x/disk-space-analyzer/releases/latest"
 RELEASES_PAGE = "https://github.com/CH3-0x/disk-space-analyzer/releases/latest"
 RELEASES_DOWNLOAD = "https://github.com/CH3-0x/disk-space-analyzer/releases/download/"
@@ -83,16 +83,13 @@ STRINGS: dict[str, tuple[str, str]] = {
     "bar_used": ("مستخدم {size}", "Used {size}"),
     "bar_clean": ("يمكن توفيره {size}", "Can free {size}"),
     "bar_free": ("متاح {size}", "Free {size}"),
-    "bar_title": ("القرص {drive}", "Drive {drive}"),
     "browse": ("اختيار مجلد", "Browse…"),
     "start": ("بدء الفحص", "Start scan"),
     "stop": ("إيقاف", "Stop"),
-    "view": ("العرض:", "View:"),
     "view_files": ("أكبر الملفات", "Largest files"),
     "view_folders": ("أكبر المجلدات", "Largest folders"),
     "view_map": ("خريطة المساحة", "Space map"),
     "view_dups": ("المكررات", "Duplicates"),
-    "type": ("النوع:", "Type:"),
     "cat_all": ("الكل", "All"),
     "cat_video": ("فيديو", "Video"),
     "cat_image": ("صور", "Images"),
@@ -176,7 +173,6 @@ STRINGS: dict[str, tuple[str, str]] = {
     "status_failed": ("  •  تعذّر {n}", "  •  {n} failed"),
     "status_trashed": ("✔ نُقل {n} عنصر إلى سلة المهملات ({size}). أفرغ السلة لتستعيد المساحة{failed}",
                        "✔ Moved {n} items to the trash ({size}). Empty the trash to get the space back{failed}"),
-    "method_trash": ("نُقل إلى سلة المهملات", "Moved to trash"),
     "method_perm": ("حُذف نهائياً", "Permanently deleted"),
     "status_copied": ("تم نسخ المسار: {path}", "Path copied: {path}"),
     "status_blocked": ("{mark} {reason} — محمي من الحذف: {name}", "{mark} {name} is protected: {reason}"),
@@ -312,9 +308,6 @@ STRINGS: dict[str, tuple[str, str]] = {
     "ins_dev_d": ("مجلدات تبعيات وذاكرة بناء يمكن إعادة توليدها بأمر واحد",
                   "node_modules, __pycache__, build caches — regenerated with one command"),
     "ins_dups_t": ("ملفات مكررة", "Duplicate files"),
-    "ins_dups_pending": ("اضغط للتحليل — مقارنة دقيقة بالبصمة الرقمية بايت ببايت",
-                         "Click to analyse — byte-exact fingerprint comparison"),
-    "ins_dups_done": ("مساحة مهدرة في نسخ متطابقة تماماً", "Space wasted on identical copies"),
     "ins_installers_t": ("ملفات تثبيت في التنزيلات", "Installers in Downloads"),
     "ins_installers_d": ("راجعها أولاً: بعضها قد يكون برنامجاً يعمل دون تثبيت أو صورة قرص تحتاجها",
                          "Check first: some may be programs that run without installing, or disk images you need"),
@@ -325,13 +318,7 @@ STRINGS: dict[str, tuple[str, str]] = {
     "ins_old_d": ("لم تُعدَّل منذ أكثر من سنتين", "Not modified for more than two years"),
     "ins_dumps_t": ("ملفات أعطال وسجلات ضخمة", "Crash dumps & huge logs"),
     "ins_dumps_d": ("ملفات تشخيص لا يحتاجها أغلب المستخدمين", "Diagnostic files most people never need"),
-    "card_count": ("{n} عنصر", "{n} items"),
-    "card_count_1": ("عنصر واحد", "1 item"),
-    "card_groups_1": ("مجموعة واحدة", "1 group"),
     "items_fmt_1": ("{size}  •  عنصر واحد", "{size}  •  1 item"),
-    "card_groups": ("{n} مجموعة", "{n} groups"),
-    "card_since": ("{n} مجلد  •  منذ {date}", "{n} folders  •  since {date}"),
-    "card_over": ("{n} ملف  •  كل منها أكبر من {min}", "{n} files  •  each over {min}"),
     "map_up": ("⬆  للأعلى", "⬆  Up"),
     "map_hint": ("انقر مرتين على مجلد للدخول  •  زر يمين للخيارات",
                  "Double-click a folder to zoom in  •  right-click for options"),
@@ -628,13 +615,6 @@ def is_cache_dir(path: str) -> bool:
     return junk_kind(path, os.path.basename(path)) == "cache"
 
 
-def wrap_safe(text: str) -> str:
-    """Keep Arabic commas and dashes off wrapped line ends, where Tk would misplace them."""
-    if not is_rtl():
-        return text
-    return text.replace("، ", "، ").replace(" — ", " — ")
-
-
 def _csv_safe(text: str) -> str:
     """Neutralise spreadsheet formulas in exported cells."""
     return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
@@ -725,7 +705,7 @@ if not IS_WIN:
         pass
 _LRE, _PDF_MARK = "\u202a", "\u202c"
 # Tk on Linux cannot draw colour emoji (some emoji fonts even crash it): a plain mark there instead
-FOLDER_ICON_SIZES = (16, 20, 24, 32)  # assets/folder_<size>.png and folder_sel_<size>.png (on a selected row)
+ROW_ICON_SIZES = (16, 20, 24, 32)  # assets/<folder|file>_<size>.png, and <folder|file>_sel_<size>.png for a selected row
 BLOCK_MARK = "⛔" if IS_WIN else "⊘"
 # numbers, Latin words and paths stay one left-to-right block: "13.32 GB" never turns into "GB 13.32"
 _LTR_RUN_RE = re.compile(r"[A-Za-z0-9/~][A-Za-z0-9.,:%/\\_+#×~-]*(?:\s+[A-Za-z0-9/~][A-Za-z0-9.,:%/\\_+#×~-]*)*")
@@ -2014,10 +1994,6 @@ def fetch_latest_release(timeout: float = 10) -> tuple[str, dict | None]:
     return tag, None
 
 
-def fetch_latest_version(timeout: float = 10) -> str:
-    return fetch_latest_release(timeout)[0]
-
-
 # ---- updating the Windows app in place ---------------------------------------------------------------------
 # Windows does not let a running program's files be deleted or overwritten, but it does let them be renamed.
 # So each file of the running version becomes "name.old", the new version's file takes its name, and the app
@@ -2339,7 +2315,6 @@ class RtlText(ctk.CTkFrame):
         self._height = height
         self._labels: list = []
         self._text = None
-        self._click = None
 
     def set_color(self, color) -> None:
         self._color = color
@@ -2348,12 +2323,6 @@ class RtlText(ctk.CTkFrame):
 
     def parts(self) -> list:
         return [self, *self._labels]
-
-    def bind_click(self, callback) -> None:
-        self._click = callback
-        self.bind("<Button-1>", callback)
-        for label in self._labels:
-            label.bind("<Button-1>", callback)
 
     def set(self, text: str) -> None:
         if text == self._text:
@@ -2369,8 +2338,6 @@ class RtlText(ctk.CTkFrame):
             label = ctk.CTkLabel(self, text="", font=self._font, height=self._height, width=0, **_VISUAL_DONE)
             if self._color:
                 label.configure(text_color=self._color)
-            if self._click:
-                label.bind("<Button-1>", self._click)
             self._labels.append(label)
         for index, label in enumerate(self._labels):
             if index < len(segments):
@@ -3002,7 +2969,9 @@ class DiskAnalyzerApp(ctk.CTk):
 
         self.tree = ttk.Treeview(frame, columns=COLUMNS, show="headings", style="Disk.Treeview",
                                  selectmode="extended")
-        self._display_cols = self._ordered(COLUMNS)
+        # the same column order in both languages: tick box, arrow, icon and name stay together on the left,
+        # and paths read left to right as they are written
+        self._display_cols = list(COLUMNS)
         self.tree.configure(displaycolumns=self._display_cols)
         widths = {"check": (44, False, "center"), "name": (250, True, "w"), "size": (100, False, "center"),
                   "info": (125, False, "center"), "modified": (100 if IS_WIN else 112, False, "center"), "path": (340, True, "w")}
@@ -3013,11 +2982,11 @@ class DiskAnalyzerApp(ctk.CTk):
 
         vsb = ctk.CTkScrollbar(frame, orientation="vertical", command=self.tree.yview)
         hsb = ctk.CTkScrollbar(frame, orientation="horizontal", command=self.tree.xview)
-        self._icon_rows: dict[str, int] = {}  # folder row -> pixels before its icon (indent and arrow)
+        self._icon_rows: dict[str, tuple] = {}  # row -> (pixels before its icon: indent and arrow, "folder" or "file")
         self._icon_labels: list[tk.Label] = []
         self._icons_job = None
 
-        def scrolled(bar, first, last) -> None:  # the rows moved: so do the folder icons
+        def scrolled(bar, first, last) -> None:  # the rows moved: so do the icons
             bar.set(first, last)
             self._schedule_folder_icons()
         self.tree.configure(yscrollcommand=lambda f, l: scrolled(vsb, f, l),
@@ -3032,9 +3001,8 @@ class DiskAnalyzerApp(ctk.CTk):
         self.tree.bind("<Double-1>", self._on_tree_double_click)
         self.tree.bind("<space>", lambda e: (self._toggle_selected_rows(), "break")[1])
         self.tree.bind("<Return>", lambda e: self._open_location())
-        expand_key, collapse_key = ("<Left>", "<Right>") if is_rtl() else ("<Right>", "<Left>")
-        self.tree.bind(expand_key, lambda e: self._expand_key(True))
-        self.tree.bind(collapse_key, lambda e: self._expand_key(False))
+        self.tree.bind("<Right>", lambda e: self._expand_key(True))  # the arrow points right in both languages
+        self.tree.bind("<Left>", lambda e: self._expand_key(False))
         for key in ("<Alt-Left>", "<Alt-Right>"):  # a more exact match, so back / forward on the window still run
             self.tree.bind(key, lambda e: None)
         self.tree.bind("<Button-3>", self._on_tree_right_click)
@@ -3285,10 +3253,7 @@ class DiskAnalyzerApp(ctk.CTk):
         self.busy = "scan"
         ScanWorker(self.scan_root, self.msg_q, self.stop_event).start()
         self._set_status("status_scanning", path=self.scan_root)
-        self._render_insights()
-        self._refresh_view()
-        self._update_summary()
-        self._set_buttons_state()
+        self._refresh_all()
 
     def _stop(self) -> None:
         if self.busy in ("scan", "hash"):
@@ -3552,10 +3517,7 @@ class DiskAnalyzerApp(ctk.CTk):
         key = "status_stopped" if info["stopped"] else "status_done"
         self._set_status(key, secs=f"{info['elapsed']:.1f}", files=f"{info['files']:,}",
                          dirs=f"{info['dirs']:,}", errors=f"{info['errors']:,}")
-        self._render_insights()
-        self._refresh_view()
-        self._update_summary()
-        self._set_buttons_state()
+        self._refresh_all()
         if self.view == "dups" and self.dup_groups is None and not info["stopped"]:
             self._start_dups()  # the Duplicates page was opened while the scan was running
 
@@ -3563,10 +3525,7 @@ class DiskAnalyzerApp(ctk.CTk):
         self.busy = None
         self._set_progress(0.0)
         self._set_status("status_error", msg=text)
-        self._render_insights()
-        self._refresh_view()
-        self._update_summary()
-        self._set_buttons_state()
+        self._refresh_all()
         dialogs.showerror(t("dlg_scan_error_title"), text, parent=self)
 
     def _on_msg_dup_progress(self, done, total, stage) -> None:
@@ -3604,10 +3563,7 @@ class DiskAnalyzerApp(ctk.CTk):
         self._set_status("status_deleted" if permanent else "status_trashed", method=t("method_perm"),
                          n=sum(1 for entry in entries if entry[0] not in failed_paths), size=human_size(freed),
                          failed=t("status_failed", n=len(failed)) if failed else "")
-        self._render_insights()
-        self._refresh_view()
-        self._update_summary()
-        self._set_buttons_state()
+        self._refresh_all()
         if failed:
             lines = "\n".join(f"• {shorten_middle(p, 70)}\n   {err}" for p, err in failed[:10])
             more = t("dlg_more", n=len(failed) - 10) if len(failed) > 10 else ""
@@ -3680,10 +3636,7 @@ class DiskAnalyzerApp(ctk.CTk):
         self.scanned_files, self.scanned_bytes, self.skipped = files, total, skipped
         self.map_view.set_tree(self.tree_root, self.scan_root)
         self._set_status("status_cached", date=fmt_date(stamp))
-        self._render_insights()
-        self._refresh_view()
-        self._update_summary()
-        self._set_buttons_state()
+        self._refresh_all()
 
         sizes: dict[str, int] = {}
         for items in results.values():
@@ -4214,16 +4167,13 @@ class DiskAnalyzerApp(ctk.CTk):
             elif row.keeper:
                 tags.append("keeper")
 
-            # the arrow and the folder icon's blank stay outside visual(): they must be drawn first, at the left
-            # edge of the cell, in both languages
-            icon_gap = self._icon_gap() if row.is_dir else ""
+            # the arrow and the icon's blank stay outside visual(): they are drawn first, at the left of the cell
             iid = tree.insert("", "end", tags=tags, values=(
-                CHECK_ON if checked else CHECK_OFF, prefix + icon_gap + visual(name), human_size(row.size),
+                CHECK_ON if checked else CHECK_OFF, prefix + self._icon_gap() + visual(name), human_size(row.size),
                 visual(row.info or ""), fmt_date(row.mtime), visual(row.path)))
             count += 1
             self.iid_rows[iid] = row
-            if row.is_dir:
-                self._icon_rows[iid] = self._tree_font.measure(prefix)
+            self._icon_rows[iid] = (self._tree_font.measure(prefix), "folder" if row.is_dir else "file")
             if children:
                 self._arrow_rows[iid] = (depth, key)
             if not is_open:
@@ -4247,11 +4197,15 @@ class DiskAnalyzerApp(ctk.CTk):
         for col in COLUMNS:
             arrow = (" ▼" if self.sort_reverse else " ▲") if col == self.sort_col else ""
             tree.heading(col, text=visual(titles[col] + arrow))
-        if is_rtl():
-            tree.update_idletasks()
-            tree.xview_moveto(1.0)
         self._update_select_all_btn()
         self._schedule_folder_icons()
+
+    def _refresh_all(self) -> None:
+        """After a scan, a deletion or loading the last results: everything that shows them."""
+        self._render_insights()
+        self._refresh_view()
+        self._update_summary()
+        self._set_buttons_state()
 
     def _refresh_table_keep_view(self) -> None:
         tree = self.tree
@@ -4301,31 +4255,32 @@ class DiskAnalyzerApp(ctk.CTk):
             mtime = None
         return Row(node[0], path, is_dir, t("cat_folder") if is_dir else self._type_label(path), mtime)
 
-    # ---- folder icons in the table -----------------------------------------------------------------------
-    # A ttk table can only show pictures in its first column, which is on the wrong side in Arabic. So each
-    # folder's name starts with a blank as wide as the icon, and small labels holding the icon are laid over
-    # those blanks, moved whenever the rows move.
+    # ---- folder and file icons in the table --------------------------------------------------------------
+    # A ttk table shows pictures only in a "tree" column, which this table does not use. So each name starts
+    # with a blank as wide as the icon, and small labels holding the icon are laid over those blanks, moved
+    # whenever the rows move.
 
-    def _folder_images(self) -> tuple | None:
-        """(normal icon, icon for a selected row, size), sized to the table's text."""
+    def _row_images(self) -> tuple | None:
+        """({"folder": (normal, selected), "file": (normal, selected)}, size), sized to the table's text."""
         target = self._tree_font.metrics("linespace")
-        size = max([s for s in FOLDER_ICON_SIZES if s <= target] or FOLDER_ICON_SIZES[:1])
-        cached = getattr(self, "_folder_imgs", None)
-        if cached is None or cached[2] != size:
+        size = max([s for s in ROW_ICON_SIZES if s <= target] or ROW_ICON_SIZES[:1])
+        cached = getattr(self, "_row_imgs", None)
+        if cached is None or cached[1] != size:
             try:
-                cached = (tk.PhotoImage(master=self, file=resource_path(f"folder_{size}.png")),
-                          tk.PhotoImage(master=self, file=resource_path(f"folder_sel_{size}.png")), size)
+                cached = ({kind: (tk.PhotoImage(master=self, file=resource_path(f"{kind}_{size}.png")),
+                                  tk.PhotoImage(master=self, file=resource_path(f"{kind}_sel_{size}.png")))
+                           for kind in ("folder", "file")}, size)
             except (tk.TclError, OSError):
-                cached = (None, None, 0)
-            self._folder_imgs = cached
+                cached = (None, size)
+            self._row_imgs = cached
         return cached if cached[0] is not None else None
 
     def _icon_gap(self) -> str:
-        """Blanks as wide as the folder icon and a small space after it."""
-        images = self._folder_images()
+        """Blanks as wide as an icon and a small space after it."""
+        images = self._row_images()
         if images is None:
             return ""
-        font, width, text = self._tree_font, images[2] + 6, ""
+        font, width, text = self._tree_font, images[1] + 6, ""
         for filler in (" ", "\u200a"):  # spaces, then hair spaces for the last pixels
             while font.measure(text + filler) <= width:
                 text += filler
@@ -4338,18 +4293,19 @@ class DiskAnalyzerApp(ctk.CTk):
     def _place_folder_icons(self) -> None:
         self._icons_job = None
         tree, labels, used = self.tree, self._icon_labels, 0
-        images = self._folder_images()
+        images = self._row_images()
         if images is not None and self._icon_rows:
-            normal, selected, size = images
+            icons, size = images
             colors = TREE_COLORS[ctk.get_appearance_mode()]
             chosen = set(tree.selection())
             rows = tree.get_children()
             top, bottom = tree.yview()
             first = max(0, int(top * len(rows)) - 1)
             for iid in rows[first:int(bottom * len(rows)) + 2]:
-                offset = self._icon_rows.get(iid)
-                if offset is None:
+                if iid not in self._icon_rows:
                     continue
+                offset, kind = self._icon_rows[iid]
+                normal, selected = icons[kind]
                 box = tree.bbox(iid, "name")
                 if not box:
                     continue
@@ -4415,8 +4371,7 @@ class DiskAnalyzerApp(ctk.CTk):
         return pads
 
     def _arrow_at(self, x: int, y: int) -> str | None:
-        """The row whose expand arrow is at (x, y). The name column is anchored west in both languages
-        (only the column order is mirrored), so the arrow is always at the cell's left edge, after the indent."""
+        """The row whose expand arrow is at (x, y): at the name cell's left edge, after the indent."""
         iid = self.tree.identify_row(y)
         if iid not in self._arrow_rows or self._column_at(x) != "name":
             return None
@@ -4502,14 +4457,22 @@ class DiskAnalyzerApp(ctk.CTk):
         if arrow:
             self._toggle_expand(arrow)
             return "break"
-        if self._column_at(event.x) != "check":
-            return None
+        if self._column_at(event.x) != "check" or not self._on_check_box(event.x, event.y):
+            return None  # a click beside the box only selects the row: a near miss of the arrow never ticks
         iid = self.tree.identify_row(event.y)
         if iid in self.iid_rows:
             row = self.iid_rows[iid]
             self._toggle_entries([(row.path, row.size, row.is_dir)])
             return "break"
         return None
+
+    def _on_check_box(self, x: int, y: int) -> bool:
+        """Whether (x, y) is on the tick box, or close enough to it, rather than the blank beside it."""
+        box = self.tree.bbox(self.tree.identify_row(y), "check")
+        if not box:
+            return False
+        reach = self._tree_font.measure(CHECK_OFF) // 2 + 6
+        return abs(x - (box[0] + box[2] / 2)) <= reach
 
     def _on_tree_double_click(self, event):
         if self._arrow_at(event.x, event.y):

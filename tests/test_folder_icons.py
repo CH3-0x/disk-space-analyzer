@@ -1,5 +1,6 @@
-"""Folder rows show the app's folder icon: in place on every visible folder row, lighter on a selected row,
-following the rows when they scroll, and a click on the icon acts on the row under it. Windows and Linux."""
+"""Rows show a folder or file icon: in place on every visible row, lighter on a selected row, following the
+rows when they scroll, and a click on the icon acts on the row under it. The table keeps the English column
+order in Arabic, and a click beside the tick box does not tick. Windows and Linux."""
 import os, shutil, tempfile, time
 from _common import da
 
@@ -34,7 +35,8 @@ while app.busy:
     pump(0.1)
 app._set_view("folders"); pump()
 tree = app.tree
-normal, selected, size = app._folder_images()
+images, size = app._row_images()
+normal, selected = images["folder"]
 
 
 def shown():
@@ -49,7 +51,8 @@ def shown():
 
 
 def visible_folder_rows():
-    return [i for i in tree.get_children() if i in app._icon_rows and tree.bbox(i, "name")]
+    return [i for i in tree.get_children() if i in app._icon_rows and app._icon_rows[i][1] == "folder"
+            and tree.bbox(i, "name")]
 
 
 # 1) every visible folder row has its icon, inside the name cell, before the name
@@ -102,11 +105,31 @@ light = da.TREE_COLORS["Light"]
 tree.selection_set(()); pump()
 assert all(l.cget("bg") in (light["bg"], light["odd"], light["grp_b"]) for l in shown().values())
 
-# 6) no icons where there are no folder rows, and none when the column is too narrow for them
-app._set_view("files"); app.filter_seg.set(app.filter_seg.cget("values")[0]); pump()
-assert all(app.iid_rows[i].is_dir is False for i in shown()) and not any(
-    i in app._icon_rows for i in shown())
+# 6) file rows show the file icon, and none shows when the column is too narrow for it
+app._set_view("files"); pump()
+files = shown()
+assert files and all(not app.iid_rows[i].is_dir for i in files)
+assert all(str(l.cget("image")) == str(images["file"][0]) for l in files.values())
+
+# 7) Arabic: the same column order as English, the icons still by the names
+app._on_language("العربية"); pump()
+tree = app.tree
+assert list(app._display_cols) == list(da.COLUMNS)
+images, size = app._row_images()
+for iid, label in shown().items():
+    x, y, w, h = tree.bbox(iid, "name")
+    assert x <= label.winfo_x() < x + 40
+
+# 8) a click on the tick box ticks; a click in the blank beside it only selects the row
 app._set_view("folders"); pump()
+row = next(i for i in tree.get_children() if i in app.iid_rows)
+x, y, w, h = tree.bbox(row, "check")
+tree.event_generate("<Button-1>", x=x + w - 3, y=y + h // 2, time=90000); pump()
+assert not app.checked and tree.selection() == (row,)
+row_path = app.iid_rows[row].path
+tree.event_generate("<Button-1>", x=x + w // 2, y=y + h // 2, time=92000); pump()
+assert row_path in app.checked
+app._uncheck_all(); pump()
 tree.column("name", width=12, stretch=False)
 tree.event_generate("<ButtonRelease-1>", x=1, y=1); pump()  # as after dragging the column's edge
 assert not shown()
