@@ -18,6 +18,8 @@ import tempfile
 import threading
 import time
 import tkinter as tk
+import urllib.request
+import webbrowser
 import tkinter.font as tkfont
 from collections import namedtuple
 from tkinter import filedialog, messagebox, ttk
@@ -34,7 +36,9 @@ except ImportError:
 
 
 APP_NAME = "DiskSpaceAnalyzer"
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.2.0"
+RELEASES_API = "https://api.github.com/repos/CH3-0x/disk-space-analyzer/releases/latest"
+RELEASES_PAGE = "https://github.com/CH3-0x/disk-space-analyzer/releases/latest"
 
 MB = 1024 ** 2
 GB = 1024 ** 3
@@ -98,6 +102,13 @@ STRINGS: dict[str, tuple[str, str]] = {
     "dark_mode": ("الوضع الليلي", "Dark mode"),
     "search_ph": ("بحث بالاسم أو المسار", "Search by name or path…"),
     "export": ("⤓  تصدير CSV", "⤓  Export CSV"),
+    "menu_updates": ("التحقق من وجود تحديث", "Check for updates"),
+    "upd_title": ("التحديثات", "Updates"),
+    "upd_latest": ("لديك أحدث إصدار ({current}).", "You have the latest version ({current})."),
+    "upd_new": ("يتوفر إصدار جديد: {new}\nالإصدار الحالي لديك: {current}\n\nهل تريد فتح صفحة التنزيل؟",
+                "A new version is available: {new}\nYour version: {current}\n\nOpen the download page?"),
+    "upd_failed": ("تعذّر التحقق من التحديثات. تأكد من اتصالك بالإنترنت وحاول مرة أخرى.",
+                   "Could not check for updates. Check your internet connection and try again."),
     "status_idle": ("اختر قرصاً أو مجلداً ثم اضغط «بدء الفحص».",
                     "Pick a drive or folder, then press “Start scan”."),
     "status_scanning": ("جارٍ الفحص: {path}", "Scanning: {path}"),
@@ -1927,6 +1938,26 @@ def delete_worker(items: list, permanent: bool, out_q: queue.Queue, root: str | 
     out_q.put(("delete_done", entries, failed, permanent))
 
 
+def version_tuple(tag: str) -> tuple[int, int, int]:
+    match = re.fullmatch(r"[vV]?(\d+)\.(\d+)\.(\d+)", tag.strip())
+    if not match:
+        raise ValueError(f"not a version: {tag!r}")
+    return tuple(int(part) for part in match.groups())
+
+
+def fetch_latest_version(timeout: float = 10) -> str:
+    """The newest release's version tag. Nothing about the computer or its files is sent."""
+    request = urllib.request.Request(RELEASES_API, headers={"Accept": "application/vnd.github+json",
+                                                            "User-Agent": f"{APP_NAME}/{APP_VERSION}"})
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        data = json.loads(response.read(2 * MB).decode("utf-8"))
+    tag = data.get("tag_name") if isinstance(data, dict) else None
+    if not isinstance(tag, str):
+        raise ValueError("no tag in the reply")
+    version_tuple(tag)
+    return tag
+
+
 def reveal_in_file_manager(path: str) -> None:
     path = os.path.normpath(path)
     if IS_WIN:
@@ -2372,8 +2403,9 @@ class DiskAnalyzerApp(ctk.CTk):
         self.insights: dict[str, dict] = {}
         self.checked: dict[str, list] = {}
         self.iid_rows: dict[str, Row] = {}
-        self.expanded: set[str] = set()
-        self._arrow_rows: dict[str, int] = {}  # iid -> depth, for rows that show an expand arrow
+        # (top-level row path, folder path): the same folder can be listed twice, and each copy opens on its own
+        self.expanded: set[tuple[str, str]] = set()
+        self._arrow_rows: dict[str, tuple[int, tuple[str, str]]] = {}  # iid -> (depth, expand key)
         self.scanned_bytes = self.scanned_files = self.skipped = self.freed_bytes = 0
         self.view = "summary"
         self._history: list[str] = []
@@ -2858,6 +2890,8 @@ class DiskAnalyzerApp(ctk.CTk):
         self.more_menu.add_command(label=t("btn_smart"), command=self._smart_select)
         self.more_menu.add_separator()
         self.more_menu.add_command(label=t("export"), command=self._export_csv)
+        self.more_menu.add_separator()
+        self.more_menu.add_command(label=t("menu_updates"), command=self._check_updates)
 
     def _show_more_menu(self) -> None:
         btn = self.more_btn
@@ -3001,6 +3035,30 @@ class DiskAnalyzerApp(ctk.CTk):
         except Exception as exc:  # a bad message must never stop the loop
             print(f"UI handler error: {exc!r}", file=sys.stderr)
         self.after(UI_POLL_MS, self._poll_queue)
+
+    def _check_updates(self) -> None:
+        # the app's only connection to the internet, and only when the user asks for it
+        if getattr(self, "_update_thread", None) and self._update_thread.is_alive():
+            return
+
+        def work() -> None:
+            try:
+                self.msg_q.put(("update_result", fetch_latest_version(), None))
+            except Exception as exc:
+                self.msg_q.put(("update_result", None, exc))
+        self.configure(cursor="watch")
+        self._update_thread = threading.Thread(target=work, daemon=True)
+        self._update_thread.start()
+
+    def _on_msg_update_result(self, tag: str | None, error: Exception | None) -> None:
+        self.configure(cursor="")
+        if error is not None or tag is None:
+            dialogs.showinfo(t("upd_title"), t("upd_failed"), parent=self)
+        elif version_tuple(tag) > version_tuple(APP_VERSION):
+            if dialogs.askyesno(t("upd_title"), t("upd_new", new=tag.lstrip("vV"), current=APP_VERSION), parent=self):
+                webbrowser.open(RELEASES_PAGE)
+        else:
+            dialogs.showinfo(t("upd_title"), t("upd_latest", current=APP_VERSION), parent=self)
 
     def _on_msg_progress(self, files, dirs, total, errors, current, fraction, elapsed) -> None:
         self.scanned_files, self.scanned_bytes, self.skipped = files, total, errors
@@ -3654,13 +3712,13 @@ class DiskAnalyzerApp(ctk.CTk):
         tree.delete(*tree.get_children())
         self.iid_rows.clear()
         self._arrow_rows = {}
-        self.expanded = {p for p in self.expanded if self._tree_children(p)}  # deleted or emptied folders drop out
+        self.expanded = {k for k in self.expanded if self._tree_children(k[1])}  # deleted or emptied folders drop out
         nested = self.view == "folders" or self.view.startswith("insight:")
         pads = self._arrow_pads() if nested else {}
         levels = set()
         count = 0
 
-        def add(row: Row, depth: int) -> None:
+        def add(row: Row, depth: int, top: str) -> None:
             nonlocal count
             level, _ = check_path_safety(row.path)
             levels.add(level)
@@ -3674,7 +3732,8 @@ class DiskAnalyzerApp(ctk.CTk):
             elif level == WARN:
                 name = "⚠ " + name
             children = self._tree_children(row.path) if nested and row.is_dir else []
-            is_open = bool(children) and row.path in self.expanded
+            key = (top, row.path)
+            is_open = bool(children) and key in self.expanded
             prefix = ""
             if nested and (depth or row.is_dir):
                 prefix = pads["none"] * depth + pads[("open" if is_open else "closed") if children else "none"]
@@ -3698,12 +3757,12 @@ class DiskAnalyzerApp(ctk.CTk):
             count += 1
             self.iid_rows[iid] = row
             if children:
-                self._arrow_rows[iid] = depth
+                self._arrow_rows[iid] = (depth, key)
             if not is_open:
                 return
             shown = children[:EXPAND_MAX]
             for node in shown:
-                add(self._child_row(row.path, node), depth + 1)
+                add(self._child_row(row.path, node), depth + 1, top)
             rest = self._tree_node(row.path)[0] - sum(node[0] for node in shown)
             if rest > 0:  # a summary line only: not in iid_rows, so nothing can check, open or delete it
                 tree.insert("", "end", tags=["odd" if count % 2 else "even", "other"], values=(
@@ -3711,7 +3770,7 @@ class DiskAnalyzerApp(ctk.CTk):
                 count += 1
 
         for row in self._view_rows():
-            add(row, 0)
+            add(row, 0, row.path)
         self._about_key = None
         self._update_legend(levels)
 
@@ -3797,18 +3856,18 @@ class DiskAnalyzerApp(ctk.CTk):
         if not box:
             return None
         pads = self._arrow_pads()
-        start = box[0] + TREE_CELL_PAD + self._tree_font.measure(pads["none"] * self._arrow_rows[iid])
+        start = box[0] + TREE_CELL_PAD + self._tree_font.measure(pads["none"] * self._arrow_rows[iid][0])
         return iid if start - 3 <= x <= start + self._tree_font.measure(pads["none"]) else None
 
     def _toggle_expand(self, iid: str, expand: bool | None = None) -> None:
-        path = self.iid_rows[iid].path
+        key = self._arrow_rows[iid][1]
         if expand is None:
-            expand = path not in self.expanded
-        if expand != (path in self.expanded):
+            expand = key not in self.expanded
+        if expand != (key in self.expanded):
             if expand:
-                self.expanded.add(path)
+                self.expanded.add(key)
             else:
-                self.expanded.discard(path)
+                self.expanded.discard(key)
             self._refresh_table_keep_view()
 
     def _expand_key(self, expand: bool):
