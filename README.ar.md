@@ -67,7 +67,7 @@
 
 1. نزّل الملف الذي ينتهي اسمه بـ windows.zip من [آخر إصدار](https://github.com/CH3-0x/disk-space-analyzer/releases/latest).
 2. فك ضغطه، وافتح مجلد DiskSpaceAnalyzer، وشغّل DiskSpaceAnalyzer.exe. لا تحتاج إلى تثبيت أي شيء آخر.
-3. في أول تشغيل قد يظهر تحذير "Windows protected your PC"، لأن البرنامج مجاني وغير موقّع بشهادة مدفوعة. اضغط "More info" ثم "Run anyway".
+3. في أول تشغيل قد يظهر تحذير "Windows protected your PC"، لأن البرنامج مجاني وغير موقّع بشهادة مدفوعة. اضغط "More info" ثم "Run anyway". افعل ذلك فقط مع الملف المنزّل من صفحة الإصدارات المذكورة أعلاه.
 
 ### Windows: من الكود المصدري
 

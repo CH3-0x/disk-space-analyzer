@@ -65,7 +65,7 @@ A desktop app for Windows and Linux that shows what is filling your drive, so yo
 
 1. Download the file whose name ends in windows.zip from the [latest release](https://github.com/CH3-0x/disk-space-analyzer/releases/latest).
 2. Extract it, open the DiskSpaceAnalyzer folder, and run DiskSpaceAnalyzer.exe. Nothing else needs to be installed.
-3. The first time, Windows may show "Windows protected your PC", because the app is free and not signed with a paid certificate. Press "More info", then "Run anyway".
+3. The first time, Windows may show "Windows protected your PC", because the app is free and not signed with a paid certificate. Press "More info", then "Run anyway". Do this only for the file from the releases page linked above.
 
 ### Windows: from the source code
 
