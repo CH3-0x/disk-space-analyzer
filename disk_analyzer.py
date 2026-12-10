@@ -335,8 +335,8 @@ STRINGS: dict[str, tuple[str, str]] = {
     "sum_scanning": ("جارٍ الفحص... ستظهر هنا اقتراحات التنظيف عند الانتهاء",
                      "Scanning… clean-up suggestions will appear here when it finishes."),
     "sum_headline": ("يمكنك توفير ما يصل إلى {size}", "You can free up to {size}"),
-    "sum_nothing": ("لم نجد شيئاً واضحاً يمكن حذفه غالباً. راجع «أكبر الملفات» لترى ما يشغل المساحة",
-                    "Nothing obvious that is usually fine to remove. Check “Largest files” to see what takes the space."),
+    "sum_nothing": ("لم نجد شيئاً واضحاً للتنظيف", "Nothing obvious to clean up"),
+    "sum_nothing_sub": ("راجع «أكبر الملفات» لترى ما يشغل المساحة", "Check “Largest files” to see what takes the space."),
     "sum_sub": ("لم نحدد شيئاً نيابة عنك. اختر ما تريد ثم اضغط زر التنظيف وكل شيء يذهب إلى سلة المهملات",
                 "Nothing is ticked for you. Pick what to remove, then press “Clean up”. Everything goes to the trash."),
     "sum_sub2": ("لست متأكداً؟ اضغط «عرض» لترى الملفات وشرحاً بسيطاً لما يحدث إذا حذفتها",
@@ -3819,13 +3819,12 @@ class DiskAnalyzerApp(ctk.CTk):
         head.set(t("sum_headline", size=human_size(total)) if total else t("sum_nothing"))
         head.pack(fill="x", padx=18, pady=(18, 6))
         self._drive_bar(panel, total)
-        if total:
+        # the headline stays short: the large type does not wrap, so the explanation goes in smaller lines below
+        lines = ["sum_sub", "sum_sub2"] if total else ["sum_nothing_sub"]
+        for n, key in enumerate(lines):
             sub = RtlText(panel, font=self._font(13), text_color=muted, height=22)
-            sub.set(t("sum_sub"))
-            sub.pack(fill="x", padx=18)
-            sub2 = RtlText(panel, font=self._font(13), text_color=muted, height=22)
-            sub2.set(t("sum_sub2"))
-            sub2.pack(fill="x", padx=18, pady=(0, 10))
+            sub.set(t(key))
+            sub.pack(fill="x", padx=18, pady=(0, 10) if n == len(lines) - 1 else 0)
 
         def section(title_key: str) -> None:
             ctk.CTkLabel(panel, text=t(title_key), font=self._font(15, "bold"), text_color=TEXT,
