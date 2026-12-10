@@ -162,6 +162,8 @@ STRINGS: dict[str, tuple[str, str]] = {
     "btn_trash": ("نقل إلى سلة المهملات", "Move to trash"),
     "btn_clear": ("إلغاء التحديد", "Clear selection"),
     "btn_check_all": ("تحديد كل الظاهر", "Select all visible"),
+    "btn_select_all": ("تحديد الكل", "Select all"),
+    "btn_unselect_all": ("إلغاء تحديد الكل", "Unselect all"),
     "btn_smart": ("تحديد ذكي للمكررات", "Smart-select duplicates"),
     "col_name": ("الاسم", "Name"),
     "col_size": ("الحجم", "Size"),
@@ -675,7 +677,7 @@ if not IS_WIN:
         pass
 _LRE, _PDF_MARK = "\u202a", "\u202c"
 # Tk on Linux cannot draw colour emoji (some emoji fonts even crash it): a plain mark there instead
-FOLDER_MARK = "📁 " if IS_WIN else "▸ "
+FOLDER_MARK = "📁 " if IS_WIN else "▪ "  # not "▸": that is the expand arrow
 BLOCK_MARK = "⛔" if IS_WIN else "⊘"
 # numbers, Latin words and paths stay one left-to-right block: "13.32 GB" never turns into "GB 13.32"
 _LTR_RUN_RE = re.compile(r"[A-Za-z0-9/~][A-Za-z0-9.,:%/\\_+#×~-]*(?:\s+[A-Za-z0-9/~][A-Za-z0-9.,:%/\\_+#×~-]*)*")
@@ -1971,10 +1973,10 @@ def list_drives() -> list[tuple[str, str]]:
 TREE_COLORS = {
     "Dark": dict(bg="#1a1e24", fg="#e6e9ee", odd="#1a1e24", head="#1f242b", head_active="#272d35",
                  head_fg="#8d97a5", sel="#3d6b79", checked="#16352a", block="#ff8a80", warn="#ffd180",
-                 grp_a="#1a1e24", grp_b="#232931", keeper="#ffd54f"),
+                 grp_a="#1a1e24", grp_b="#232931", keeper="#ffd54f", muted="#8d97a5"),
     "Light": dict(bg="#ffffff", fg="#1c2330", odd="#ffffff", head="#f5f7fa", head_active="#e9edf2",
                   head_fg="#5b6675", sel="#487B8B", checked="#e1f4e8", block="#c62828", warn="#b26a00",
-                  grp_a="#ffffff", grp_b="#f0f3f7", keeper="#9a6b00"),
+                  grp_a="#ffffff", grp_b="#f0f3f7", keeper="#9a6b00", muted="#5b6675"),
 }
 CAT_COLORS = {"video": "#e5534b", "image": "#a371f7", "archive": "#f0883e", "program": "#4c8eda",
               "audio": "#2ea898", "document": "#7cb342", None: "#6e7781"}
@@ -2341,6 +2343,8 @@ KNOWN_MIN = 200 * MB
 SCAN_CACHE = "last_scan.json"
 INSIGHT_ORDER = ["growth", "cache", "dev", "dups", "installers", "stale", "old", "dumps"]
 CHECK_ON, CHECK_OFF = "☑", "☐"
+EXPAND_MAX = 200
+TREE_CELL_PAD = 4  # pixels between a table cell's edge and its text (ttk "clam" theme)
 
 
 class DiskAnalyzerApp(ctk.CTk):
@@ -2368,6 +2372,8 @@ class DiskAnalyzerApp(ctk.CTk):
         self.insights: dict[str, dict] = {}
         self.checked: dict[str, list] = {}
         self.iid_rows: dict[str, Row] = {}
+        self.expanded: set[str] = set()
+        self._arrow_rows: dict[str, int] = {}  # iid -> depth, for rows that show an expand arrow
         self.scanned_bytes = self.scanned_files = self.skipped = self.freed_bytes = 0
         self.view = "summary"
         self._history: list[str] = []
@@ -2601,8 +2607,14 @@ class DiskAnalyzerApp(ctk.CTk):
                                          fg_color=SURFACE, border_color=BORDER, text_color=TEXT, width=220)
         self.search_entry.bind("<KeyRelease>", self._on_search_key)
 
+        # sized for the longer of its two labels so the header does not shift when it toggles
+        font = self._font(12)
+        width = max(font.measure(visual(t(k))) for k in ("btn_select_all", "btn_unselect_all")) + 28
+        self.select_all_btn = ctk.CTkButton(head, text=t("btn_select_all"), command=self._toggle_all_visible,
+                                            **{**arrow_style, "font": font, "width": width})
+
         cells = [(self.back_btn, (0, 4)), (self.forward_btn, (0, 12)), (self.page_title, (0, 16)),
-                 (self.filter_seg, (0, 12)), (self.search_entry, (0, 0))]
+                 (self.filter_seg, (0, 12)), (self.select_all_btn, (0, 12)), (self.search_entry, (0, 0))]
         if is_rtl():
             cells = [(w, (p[1], p[0])) for w, p in reversed(cells)]
         for column, (widget, pad) in enumerate(cells):
@@ -2610,6 +2622,32 @@ class DiskAnalyzerApp(ctk.CTk):
         title_col = [w for w, _ in cells].index(self.page_title)
         head.grid_columnconfigure(title_col, weight=1)
         self.page_title.grid_configure(sticky="e" if is_rtl() else "w")
+
+        search_col, search_pad = next((c, p) for c, (w, p) in enumerate(cells) if w is self.search_entry)
+
+        def fit(_event=None) -> None:
+            # on narrow windows the search box gives up width first, then moves to its own line,
+            # so the title and buttons are never clipped
+            if not head.winfo_exists():
+                return
+            head.update_idletasks()  # a new page title is only measured once pending layout has run
+            scale = ctk.ScalingTracker.get_widget_scaling(head)
+            used = sum(w.winfo_reqwidth() + sum(p) * scale for w, p in cells
+                       if w is not self.search_entry and w.winfo_manager())
+            room = (head.winfo_width() - used) / scale
+            width = int(min(220, max(90, room)))
+            if width != self.search_entry.cget("width"):
+                self.search_entry.configure(width=width)
+            if self.search_entry.winfo_manager():
+                wrap = room < 90
+                if wrap != (str(self.search_entry.grid_info().get("row")) == "1"):
+                    if wrap:
+                        self.search_entry.grid(row=1, column=0, columnspan=len(cells), padx=0, pady=(8, 0))
+                    else:
+                        self.search_entry.grid(row=0, column=search_col, columnspan=1, padx=search_pad, pady=0)
+
+        head.bind("<Configure>", fit, add="+")
+        self._fit_header = fit
 
     def _page_title(self) -> str:
         if self.view in VIEW_KEYS:
@@ -2675,6 +2713,11 @@ class DiskAnalyzerApp(ctk.CTk):
         self.tree.bind("<Double-1>", self._on_tree_double_click)
         self.tree.bind("<space>", lambda e: (self._toggle_selected_rows(), "break")[1])
         self.tree.bind("<Return>", lambda e: self._open_location())
+        expand_key, collapse_key = ("<Left>", "<Right>") if is_rtl() else ("<Right>", "<Left>")
+        self.tree.bind(expand_key, lambda e: self._expand_key(True))
+        self.tree.bind(collapse_key, lambda e: self._expand_key(False))
+        for key in ("<Alt-Left>", "<Alt-Right>"):  # a more exact match, so back / forward on the window still run
+            self.tree.bind(key, lambda e: None)
         self.tree.bind("<Button-3>", self._on_tree_right_click)
         self.tree.bind("<<TreeviewSelect>>", self._on_tree_select)
         self.legend = ctk.CTkFrame(frame, fg_color="transparent")
@@ -2845,7 +2888,7 @@ class DiskAnalyzerApp(ctk.CTk):
         colors = TREE_COLORS[ctk.get_appearance_mode()]
         style = ttk.Style(self)
         style.theme_use("clam")
-        body_font = tkfont.Font(family=ui_font_family(), size=11)
+        body_font = self._tree_font = tkfont.Font(family=ui_font_family(), size=11)
         style.layout("Disk.Treeview", [("Disk.Treeview.treearea", {"sticky": "nswe"})])
         style.configure("Disk.Treeview", background=colors["bg"], fieldbackground=colors["bg"],
                         foreground=colors["fg"], rowheight=body_font.metrics("linespace") + 18,
@@ -2860,6 +2903,7 @@ class DiskAnalyzerApp(ctk.CTk):
         self.tree.tag_configure("block", foreground=colors["block"])
         self.tree.tag_configure("warn", foreground=colors["warn"])
         self.tree.tag_configure("keeper", foreground=colors["keeper"])
+        self.tree.tag_configure("other", foreground=colors["muted"])
 
     def _toggle_theme(self) -> None:
         mode = "dark" if self.theme_switch.get() else "light"
@@ -2905,6 +2949,7 @@ class DiskAnalyzerApp(ctk.CTk):
         self.tree_root, self.scan_info, self.dup_groups = None, None, None
         self.dup_sizes, self.insights = {}, {}
         self.checked.clear()
+        self.expanded.clear()
         self._summary_vars = {}  # nothing carries over: every group starts unticked
         self.scanned_bytes = self.scanned_files = self.skipped = self.freed_bytes = 0
         self._history.clear()
@@ -3111,6 +3156,7 @@ class DiskAnalyzerApp(ctk.CTk):
             return
         self.scan_root, self.scan_info = root, {"cached": stamp, "time": stamp}
         self._summary_vars = {}
+        self.expanded.clear()
         self.results, self.insights, self.tree_root = results, insights, tree
         self.dup_sizes, self.dup_groups = dup_sizes, dup_groups
         self.scanned_files, self.scanned_bytes, self.skipped = files, total, skipped
@@ -3515,11 +3561,13 @@ class DiskAnalyzerApp(ctk.CTk):
         self._update_explain()
         self.back_btn.configure(state="normal" if self._history else "disabled")
         self.forward_btn.configure(state="normal" if self._future else "disabled")
-        for widget, shown in ((self.filter_seg, self.view == "files"), (self.search_entry, self.view != "summary")):
+        for widget, shown in ((self.filter_seg, self.view == "files"), (self.search_entry, self.view != "summary"),
+                              (self.select_all_btn, self.view not in ("summary", "map"))):
             if shown:
                 widget.grid()
             else:
                 widget.grid_remove()
+        self.after_idle(self._fit_header)
 
     def _on_filter(self, label: str) -> None:
         self.filter_key = self._filter_labels.get(label, "all")
@@ -3605,8 +3653,15 @@ class DiskAnalyzerApp(ctk.CTk):
         tree = self.tree
         tree.delete(*tree.get_children())
         self.iid_rows.clear()
+        self._arrow_rows = {}
+        self.expanded = {p for p in self.expanded if self._tree_children(p)}  # deleted or emptied folders drop out
+        nested = self.view == "folders" or self.view.startswith("insight:")
+        pads = self._arrow_pads() if nested else {}
         levels = set()
-        for index, row in enumerate(self._view_rows()):
+        count = 0
+
+        def add(row: Row, depth: int) -> None:
+            nonlocal count
             level, _ = check_path_safety(row.path)
             levels.add(level)
             name = os.path.basename(row.path) or row.path
@@ -3618,6 +3673,11 @@ class DiskAnalyzerApp(ctk.CTk):
                 name = BLOCK_MARK + " " + name
             elif level == WARN:
                 name = "⚠ " + name
+            children = self._tree_children(row.path) if nested and row.is_dir else []
+            is_open = bool(children) and row.path in self.expanded
+            prefix = ""
+            if nested and (depth or row.is_dir):
+                prefix = pads["none"] * depth + pads[("open" if is_open else "closed") if children else "none"]
 
             checked = row.path in self.checked
             if checked:
@@ -3625,16 +3685,33 @@ class DiskAnalyzerApp(ctk.CTk):
             elif row.group:
                 tags = ["grp_a" if row.group % 2 else "grp_b"]
             else:
-                tags = ["odd" if index % 2 else "even"]
+                tags = ["odd" if count % 2 else "even"]
             if level != SAFE:
                 tags.append(level)
             elif row.keeper:
                 tags.append("keeper")
 
+            # the arrow stays outside visual(): it must be drawn first, at the left edge of the cell, in both languages
             iid = tree.insert("", "end", tags=tags, values=(
-                CHECK_ON if checked else CHECK_OFF, visual(name), human_size(row.size), visual(row.info or ""),
-                fmt_date(row.mtime), visual(row.path)))
+                CHECK_ON if checked else CHECK_OFF, prefix + visual(name), human_size(row.size),
+                visual(row.info or ""), fmt_date(row.mtime), visual(row.path)))
+            count += 1
             self.iid_rows[iid] = row
+            if children:
+                self._arrow_rows[iid] = depth
+            if not is_open:
+                return
+            shown = children[:EXPAND_MAX]
+            for node in shown:
+                add(self._child_row(row.path, node), depth + 1)
+            rest = self._tree_node(row.path)[0] - sum(node[0] for node in shown)
+            if rest > 0:  # a summary line only: not in iid_rows, so nothing can check, open or delete it
+                tree.insert("", "end", tags=["odd" if count % 2 else "even", "other"], values=(
+                    "", pads["none"] * (depth + 2) + visual(t("map_other")), human_size(rest), "", "", ""))
+                count += 1
+
+        for row in self._view_rows():
+            add(row, 0)
         self._about_key = None
         self._update_legend(levels)
 
@@ -3646,15 +3723,100 @@ class DiskAnalyzerApp(ctk.CTk):
         if is_rtl():
             tree.update_idletasks()
             tree.xview_moveto(1.0)
+        self._update_select_all_btn()
 
     def _refresh_table_keep_view(self) -> None:
-        top = self.tree.yview()[0]
-        selected = {self.iid_rows[i].path for i in self.tree.selection() if i in self.iid_rows}
+        tree = self.tree
+        rows_before = len(tree.get_children()) or 1
+        top = round(tree.yview()[0] * rows_before)  # as a row number: expanding a folder changes the row count
+        focus = tree.focus()
+        focus_at = tree.index(focus) if focus else -1
+        focus_path = self.iid_rows[focus].path if focus in self.iid_rows else None
+        selected = {self.iid_rows[i].path for i in tree.selection() if i in self.iid_rows}
         self._refresh_table()
         reselect = [iid for iid, row in self.iid_rows.items() if row.path in selected]
         if reselect:
-            self.tree.selection_set(reselect)
-        self.tree.yview_moveto(top)
+            tree.selection_set(reselect)
+        if focus_path:
+            iids = tree.get_children()
+            same = iids[focus_at] if 0 <= focus_at < len(iids) else None
+            same = same if same in self.iid_rows and self.iid_rows[same].path == focus_path else \
+                next((i for i, r in self.iid_rows.items() if r.path == focus_path), None)
+            if same:
+                tree.focus(same)
+        tree.yview_moveto(top / (len(tree.get_children()) or 1))
+
+    def _tree_node(self, path: str) -> list | None:
+        if self.tree_root is None or not self.scan_root:
+            return None
+        try:
+            rel = os.path.relpath(path, self.scan_root)
+        except ValueError:
+            return None
+        node = self.tree_root
+        for part in ([] if rel == "." else rel.split(os.sep)):
+            node = next((c for c in node[2] or [] if c[1] == part), None)
+            if node is None:
+                return None
+        return node
+
+    def _tree_children(self, path: str) -> list:
+        node = self._tree_node(path)
+        return sorted((c for c in node[2] or [] if c[0] > 0), key=lambda c: c[0], reverse=True) if node else []
+
+    def _child_row(self, parent: str, node: list) -> Row:
+        path = os.path.join(parent, node[1])
+        is_dir = node[2] is not None
+        try:
+            mtime = os.lstat(path).st_mtime
+        except OSError:
+            mtime = None
+        return Row(node[0], path, is_dir, t("cat_folder") if is_dir else self._type_label(path), mtime)
+
+    def _arrow_pads(self) -> dict[str, str]:
+        """The arrow (or a blank) padded to one pixel width, so names line up whatever the glyph widths."""
+        font = self._tree_font
+        # the arrow sits left of the name in both languages, so it points at the name in both
+        glyphs = {"closed": "▸", "open": "▾", "none": ""}
+        width = max(font.measure(g) for g in glyphs.values()) + font.measure("  ")
+        pads = {}
+        for key, text in glyphs.items():
+            for filler in (" ", "\u200a"):  # spaces, then hair spaces for the last pixels
+                while font.measure(text) < font.measure(text + filler) <= width:
+                    text += filler
+            pads[key] = text
+        return pads
+
+    def _arrow_at(self, x: int, y: int) -> str | None:
+        """The row whose expand arrow is at (x, y). The name column is anchored west in both languages
+        (only the column order is mirrored), so the arrow is always at the cell's left edge, after the indent."""
+        iid = self.tree.identify_row(y)
+        if iid not in self._arrow_rows or self._column_at(x) != "name":
+            return None
+        box = self.tree.bbox(iid, "name")
+        if not box:
+            return None
+        pads = self._arrow_pads()
+        start = box[0] + TREE_CELL_PAD + self._tree_font.measure(pads["none"] * self._arrow_rows[iid])
+        return iid if start - 3 <= x <= start + self._tree_font.measure(pads["none"]) else None
+
+    def _toggle_expand(self, iid: str, expand: bool | None = None) -> None:
+        path = self.iid_rows[iid].path
+        if expand is None:
+            expand = path not in self.expanded
+        if expand != (path in self.expanded):
+            if expand:
+                self.expanded.add(path)
+            else:
+                self.expanded.discard(path)
+            self._refresh_table_keep_view()
+
+    def _expand_key(self, expand: bool):
+        iid = self.tree.focus()
+        if iid not in self._arrow_rows:
+            return None
+        self._toggle_expand(iid, expand)
+        return "break"
 
 
     def _set_status(self, key: str, **kwargs) -> None:
@@ -3666,10 +3828,11 @@ class DiskAnalyzerApp(ctk.CTk):
         self.status_label.set(t(key, **kwargs))
 
     def _update_summary(self) -> None:
-        selected = sum(self.checked[p][0] for p in self._dedupe_checked())
+        paths = self._dedupe_checked()  # a checked folder and a checked item inside it count once
+        selected = sum(self.checked[p][0] for p in paths)
         self.lbl_scanned.configure(text=human_size(self.scanned_bytes))
         self.lbl_files.configure(text=f"{self.scanned_files:,}")
-        self.lbl_selected.set(tn("items_fmt", len(self.checked), size=human_size(selected)))
+        self.lbl_selected.set(tn("items_fmt", len(paths), size=human_size(selected)))
         self.lbl_freed.configure(text=human_size(self.freed_bytes))
 
     def _set_buttons_state(self) -> None:
@@ -3704,7 +3867,13 @@ class DiskAnalyzerApp(ctk.CTk):
         self._refresh_table()
 
     def _on_tree_click(self, event):
-        if self.tree.identify_region(event.x, event.y) != "cell" or self._column_at(event.x) != "check":
+        if self.tree.identify_region(event.x, event.y) != "cell":
+            return None
+        arrow = self._arrow_at(event.x, event.y)
+        if arrow:
+            self._toggle_expand(arrow)
+            return "break"
+        if self._column_at(event.x) != "check":
             return None
         iid = self.tree.identify_row(event.y)
         if iid in self.iid_rows:
@@ -3713,13 +3882,17 @@ class DiskAnalyzerApp(ctk.CTk):
             return "break"
         return None
 
-    def _on_tree_double_click(self, event) -> None:
-        if self.tree.identify_region(event.x, event.y) == "cell" and self._column_at(event.x) != "check":
+    def _on_tree_double_click(self, event):
+        if self._arrow_at(event.x, event.y):
+            return "break"  # the first click of the two already expanded or collapsed the row
+        if (self.tree.identify_region(event.x, event.y) == "cell" and self._column_at(event.x) != "check"
+                and self.tree.identify_row(event.y) in self.iid_rows):
             self._open_location()
+        return None
 
     def _on_tree_right_click(self, event) -> None:
         iid = self.tree.identify_row(event.y)
-        if iid:
+        if iid in self.iid_rows:
             if iid not in self.tree.selection():
                 self.tree.selection_set(iid)
             self.tree.focus(iid)
@@ -3766,13 +3939,36 @@ class DiskAnalyzerApp(ctk.CTk):
         else:
             self._toggle_selected_rows()
 
+    def _checkable_rows(self) -> list[Row]:
+        # never the original ★ of a duplicate group (on any page, not only Duplicates), never a protected path
+        keepers = {self._dup_keeper(files) for _, files in self.dup_groups or []}
+        return [row for row in self.iid_rows.values()
+                if not row.keeper and row.path not in keepers and check_path_safety(row.path)[0] != BLOCK]
+
     def _check_all_visible(self) -> None:
-        for row in self.iid_rows.values():
-            if row.keeper:  # never select the original ★ of a duplicate group
-                continue
-            if check_path_safety(row.path)[0] != BLOCK:
-                self.checked[row.path] = [row.size, row.is_dir]
+        for row in self._checkable_rows():
+            self.checked[row.path] = [row.size, row.is_dir]
         self._after_check_change()
+
+    def _uncheck_visible(self) -> None:
+        # only the rows on screen: checks made on other pages stay
+        for row in self.iid_rows.values():
+            self.checked.pop(row.path, None)
+        self._after_check_change()
+
+    def _all_visible_checked(self) -> bool:
+        rows = self._checkable_rows()
+        return bool(rows) and all(row.path in self.checked for row in rows)
+
+    def _toggle_all_visible(self) -> None:
+        if self._all_visible_checked():
+            self._uncheck_visible()
+        else:
+            self._check_all_visible()
+
+    def _update_select_all_btn(self) -> None:
+        self.select_all_btn.configure(text=t("btn_unselect_all" if self._all_visible_checked() else "btn_select_all"),
+                                      state="normal" if self._checkable_rows() else "disabled")
 
     def _uncheck_all(self) -> None:
         self.checked.clear()
@@ -3788,6 +3984,8 @@ class DiskAnalyzerApp(ctk.CTk):
             if focus in self.iid_rows:
                 row = self.iid_rows[focus]
                 return row.path, row.size, row.is_dir
+            if focus and self.tree.exists(focus):
+                return None  # the "smaller items" line: never fall back to some checked item
         if self.checked:
             path, (size, is_dir) = next(iter(self.checked.items()))
             return path, size, is_dir

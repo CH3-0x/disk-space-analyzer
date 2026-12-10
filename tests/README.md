@@ -26,7 +26,9 @@ It runs the tests for your system (Windows or Linux) and shows which passed. The
 - test_phase1: the "Free up space" screen and its clean-up button, and loading the last scan.
 - test_v2: scanning, duplicate search and deleting, from start to end.
 - test_downloads: old installers are found even when the Downloads folder was moved.
+- test_expand: the arrow on folder rows opens a folder in place; the items inside can be ticked and deleted, protected ones never, and a folder ticked with an item inside it is counted once (Windows).
 - test_modern and test_nav: the window, its sidebar, and the back and forward buttons.
+- test_select_all: the "Select all" button above the tables: nothing is ticked until it is clicked, protected items and the original of each duplicate are never selected, "Unselect all" clears only the rows on screen, and the top row still fits a small window.
 
 ---
 
@@ -62,6 +64,8 @@ python tests/run_tests.py
 - test_phase1: شاشة «وفّر مساحة» وزر التنظيف فيها، وتحميل نتائج آخر فحص.
 - test_v2: الفحص والبحث عن المكررات والحذف، من البداية إلى النهاية.
 - test_downloads: ملفات التثبيت القديمة تُكتشف حتى لو نُقل مجلد التنزيلات.
+- test_expand: السهم بجانب المجلد يفتحه في مكانه، وما بداخله يمكن تحديده وحذفه إلا المحمي منه، والمجلد المحدد مع عنصر بداخله يُحسب مرة واحدة (Windows).
 - test_modern وtest_nav: النافذة وشريطها الجانبي وزرّا الرجوع والتقدم.
+- test_select_all: زر «تحديد الكل» أعلى الجداول: لا يُحدَّد شيء قبل الضغط عليه، ولا تُحدَّد أبداً العناصر المحمية ولا النسخة الأصلية من كل ملف مكرر، و«إلغاء تحديد الكل» لا يلغي إلا الصفوف الظاهرة، والصف العلوي يتسع في النافذة الصغيرة.
 
 </div>
