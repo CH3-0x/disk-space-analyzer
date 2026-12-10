@@ -23,6 +23,7 @@ import webbrowser
 import zipfile
 import tkinter.font as tkfont
 from collections import namedtuple
+from types import SimpleNamespace
 from tkinter import filedialog, messagebox, ttk
 
 try:
@@ -37,7 +38,7 @@ except ImportError:
 
 
 APP_NAME = "DiskSpaceAnalyzer"
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.2.1"
 RELEASES_API = "https://api.github.com/repos/CH3-0x/disk-space-analyzer/releases/latest"
 RELEASES_PAGE = "https://github.com/CH3-0x/disk-space-analyzer/releases/latest"
 RELEASES_DOWNLOAD = "https://github.com/CH3-0x/disk-space-analyzer/releases/download/"
@@ -435,11 +436,14 @@ STRINGS: dict[str, tuple[str, str]] = {
     "kf_iphone_d": ("نسخ قديمة من هاتفك، احذف القديم منها من iTunes أو تطبيق أجهزة Apple",
                     "Backups of your phone. Remove old ones from iTunes or the Apple Devices app."),
     "kf_wsl_t": ("قرص لينكس WSL", "Linux (WSL) disk"),
-    "kf_wsl_d": ("فيه نظام لينكس وملفاتك، لا تحذفه، بل نظّف الملفات من داخل لينكس",
-                 "Holds your Linux system and files. Don't delete it; clean up inside Linux instead."),
+    "kf_wsl_d": ("فيه نظام لينكس وملفاتك، لا تحذفه. حذف الملفات من داخل لينكس لا يصغّره وحده، بل يحتاج ضغطاً بعد "
+                 "إيقاف WSL بالأمر wsl --shutdown (ابحث عن: compact WSL disk)",
+                 "Holds your Linux system and files. Don't delete it. Deleting files inside Linux doesn't shrink it by "
+                 "itself: it has to be compacted after stopping WSL with wsl --shutdown (search: compact WSL disk)."),
     "kf_docker_t": ("بيانات Docker", "Docker data"),
-    "kf_docker_d": ("صور وحاويات Docker، نظّفها بالأمر docker system prune",
-                    "Docker images and containers. Clean them up with: docker system prune"),
+    "kf_docker_d": ("صور وحاويات Docker، نظّفها بالأمر docker system prune. وقد لا يصغر الملف نفسه بعدها إلا بضغطه",
+                    "Docker images and containers. Clean them up with: docker system prune. "
+                    "The file itself may not shrink until it is compacted."),
     "kf_vm_t": ("قرص جهاز وهمي", "Virtual machine disk"),
     "kf_vm_d": ("قرص لجهاز وهمي، احذفه من برنامج الأجهزة الوهمية إن لم تعد تحتاجه",
                 "A virtual machine's disk. Remove the VM in its app if you no longer need it."),
@@ -721,7 +725,7 @@ if not IS_WIN:
         pass
 _LRE, _PDF_MARK = "\u202a", "\u202c"
 # Tk on Linux cannot draw colour emoji (some emoji fonts even crash it): a plain mark there instead
-FOLDER_MARK = "📁 " if IS_WIN else "▪ "  # not "▸": that is the expand arrow
+FOLDER_ICON_SIZES = (16, 20, 24, 32)  # assets/folder_<size>.png and folder_sel_<size>.png (on a selected row)
 BLOCK_MARK = "⛔" if IS_WIN else "⊘"
 # numbers, Latin words and paths stay one left-to-right block: "13.32 GB" never turns into "GB 13.32"
 _LTR_RUN_RE = re.compile(r"[A-Za-z0-9/~][A-Za-z0-9.,:%/\\_+#×~-]*(?:\s+[A-Za-z0-9/~][A-Za-z0-9.,:%/\\_+#×~-]*)*")
@@ -2061,10 +2065,14 @@ def download_update(asset: dict, dest: str, progress=None, cancel: threading.Eve
         raise UpdateError("upd_err_hash")
 
 
-def _program_files(folder: str) -> list[str]:
+def _running_exe_name() -> str:
+    """The app's exe as it is named on this computer (someone may have renamed it)."""
+    return os.path.basename(sys.executable) if getattr(sys, "frozen", False) else APP_NAME + ".exe"
+
+
+def _program_files(folder: str, exe: str = APP_NAME + ".exe") -> list[str]:
     """The app's own files in `folder`, relative: the exe and everything in _internal. Anything else someone
     put in the folder is not the app's, and is left alone."""
-    exe = APP_NAME + ".exe"
     files = [exe] if os.path.isfile(os.path.join(folder, exe)) else []
     for root, _dirs, names in os.walk(os.path.join(folder, "_internal")):
         files.extend(os.path.relpath(os.path.join(root, n), folder) for n in names if not n.endswith(".old"))
@@ -2127,9 +2135,10 @@ def _save_journal(folder: str, entries: list[str]) -> None:
     os.replace(tmp, _update_journal(folder))
 
 
-def apply_update(zip_path: str, folder: str) -> None:
+def apply_update(zip_path: str, folder: str, exe_name: str = APP_NAME + ".exe") -> None:
     """Put the downloaded version's files in place of the app in `folder`. Every old file is renamed to .old
-    and listed, to be deleted once the new version has started; on any failure everything is put back."""
+    and listed, to be deleted once the new version has started; on any failure everything is put back.
+    The new exe takes the running one's name, so shortcuts and a restart open the new version."""
     staging = os.path.join(folder, UPDATE_DIR, "new")
     renamed: list[tuple[str, str]] = []
     placed: list[str] = []
@@ -2137,13 +2146,13 @@ def apply_update(zip_path: str, folder: str) -> None:
         shutil.rmtree(staging, ignore_errors=True)
         root = _extract_update(zip_path, staging)
         new_files = _program_files(root)
-        for rel in _program_files(folder):
+        for rel in _program_files(folder, exe_name):
             path = os.path.join(folder, rel)
             old = _free_old_name(path)
             os.rename(path, old)
             renamed.append((path, old))
         for rel in new_files:
-            dest = os.path.join(folder, rel)
+            dest = os.path.join(folder, exe_name if rel == APP_NAME + ".exe" else rel)
             os.makedirs(os.path.dirname(dest), exist_ok=True)
             os.replace(os.path.join(root, rel), dest)
             placed.append(dest)
@@ -2229,13 +2238,29 @@ def list_drives() -> list[tuple[str, str]]:
         for base in ("/media", "/run/media"):
             for full in folders(base):
                 candidates += [full] if os.path.ismount(full) else [m for m in folders(full) if os.path.ismount(m)]
+    # each drive is asked in its own thread: a disconnected network drive can take half a minute to answer,
+    # and the window must not wait for it. A drive that has not answered in time is listed without its sizes.
+    sizes: dict[str, object] = {}
+
+    def measure(path: str) -> None:
+        try:
+            sizes[path] = shutil.disk_usage(path)
+        except OSError:
+            sizes[path] = None
+    threads = [threading.Thread(target=measure, args=(p,), daemon=True) for p in candidates]
+    for thread in threads:
+        thread.start()
+    deadline = time.monotonic() + 2
+    for thread in threads:
+        thread.join(max(0.0, deadline - time.monotonic()))
+    answered = dict(sizes)
     drives = []
     for path in candidates:
-        try:
-            usage = shutil.disk_usage(path)
-        except OSError:
-            continue
-        drives.append((f"{path}    {human_size(usage.free)} / {human_size(usage.total)}", path))
+        if path not in answered:
+            drives.append((path, path))
+        elif answered[path] is not None:
+            usage = answered[path]
+            drives.append((f"{path}    {human_size(usage.free)} / {human_size(usage.total)}", path))
     home = os.path.expanduser("~")
     drives.append((f"⌂  {home}", home))
     return drives
@@ -2984,7 +3009,17 @@ class DiskAnalyzerApp(ctk.CTk):
 
         vsb = ctk.CTkScrollbar(frame, orientation="vertical", command=self.tree.yview)
         hsb = ctk.CTkScrollbar(frame, orientation="horizontal", command=self.tree.xview)
-        self.tree.configure(yscrollcommand=vsb.set, xscrollcommand=hsb.set)
+        self._icon_rows: dict[str, int] = {}  # folder row -> pixels before its icon (indent and arrow)
+        self._icon_labels: list[tk.Label] = []
+        self._icons_job = None
+
+        def scrolled(bar, first, last) -> None:  # the rows moved: so do the folder icons
+            bar.set(first, last)
+            self._schedule_folder_icons()
+        self.tree.configure(yscrollcommand=lambda f, l: scrolled(vsb, f, l),
+                            xscrollcommand=lambda f, l: scrolled(hsb, f, l))
+        for sequence in ("<Configure>", "<B1-Motion>", "<ButtonRelease-1>"):  # resized, or a column dragged
+            self.tree.bind(sequence, self._schedule_folder_icons, add="+")
         self.tree.grid(row=1, column=0, sticky="nsew", padx=(10, 0), pady=(10, 0))
         vsb.grid(row=1, column=1, sticky="ns", padx=(2, 8), pady=10)
         hsb.grid(row=2, column=0, sticky="ew", padx=10, pady=(0, 8))
@@ -3000,6 +3035,7 @@ class DiskAnalyzerApp(ctk.CTk):
             self.tree.bind(key, lambda e: None)
         self.tree.bind("<Button-3>", self._on_tree_right_click)
         self.tree.bind("<<TreeviewSelect>>", self._on_tree_select)
+        self.tree.bind("<<TreeviewSelect>>", self._schedule_folder_icons, add="+")  # a selected row's icon is lighter
         self.legend = ctk.CTkFrame(frame, fg_color="transparent")
         self.about_line = ctk.CTkFrame(self.legend, fg_color="transparent")
         self.about_title = RtlText(self.about_line, font=self._font(12, "bold"), text_color=ACCENT, height=22)
@@ -3184,6 +3220,7 @@ class DiskAnalyzerApp(ctk.CTk):
         self.tree.tag_configure("warn", foreground=colors["warn"])
         self.tree.tag_configure("keeper", foreground=colors["keeper"])
         self.tree.tag_configure("other", foreground=colors["muted"])
+        self._schedule_folder_icons()  # the icons' background follows the theme
 
     def _toggle_theme(self) -> None:
         mode = "dark" if self.theme_switch.get() else "light"
@@ -3343,7 +3380,7 @@ class DiskAnalyzerApp(ctk.CTk):
                     os.makedirs(os.path.join(folder, UPDATE_DIR), exist_ok=True)
                 except OSError:
                     raise UpdateError("upd_err_write") from None
-                if shutil.disk_usage(folder).free < 3 * asset["size"]:
+                if shutil.disk_usage(folder).free < 5 * asset["size"]:  # the download and its unpacked files
                     raise UpdateError("upd_err_space")
                 shown = [-1]
 
@@ -3359,7 +3396,7 @@ class DiskAnalyzerApp(ctk.CTk):
                 if self._update_cancel.is_set():
                     raise UpdateError("upd_err_net")
                 self.msg_q.put(("update_progress", None))
-                apply_update(zip_path, folder)
+                apply_update(zip_path, folder, _running_exe_name())
                 self.msg_q.put(("update_done", new, None))
             except UpdateError as exc:
                 self.msg_q.put(("update_done", new, exc.key))
@@ -4131,6 +4168,7 @@ class DiskAnalyzerApp(ctk.CTk):
         tree.delete(*tree.get_children())
         self.iid_rows.clear()
         self._arrow_rows = {}
+        self._icon_rows = {}
         self.expanded = {k for k in self.expanded if self._tree_children(k[1])}  # deleted or emptied folders drop out
         nested = self.view == "folders" or self.view.startswith("insight:")
         pads = self._arrow_pads() if nested else {}
@@ -4142,8 +4180,6 @@ class DiskAnalyzerApp(ctk.CTk):
             level, _ = check_path_safety(row.path)
             levels.add(level)
             name = os.path.basename(row.path) or row.path
-            if row.is_dir:
-                name = FOLDER_MARK + name
             if row.keeper:
                 name = "★ " + name
             if level == BLOCK:
@@ -4169,12 +4205,16 @@ class DiskAnalyzerApp(ctk.CTk):
             elif row.keeper:
                 tags.append("keeper")
 
-            # the arrow stays outside visual(): it must be drawn first, at the left edge of the cell, in both languages
+            # the arrow and the folder icon's blank stay outside visual(): they must be drawn first, at the left
+            # edge of the cell, in both languages
+            icon_gap = self._icon_gap() if row.is_dir else ""
             iid = tree.insert("", "end", tags=tags, values=(
-                CHECK_ON if checked else CHECK_OFF, prefix + visual(name), human_size(row.size),
+                CHECK_ON if checked else CHECK_OFF, prefix + icon_gap + visual(name), human_size(row.size),
                 visual(row.info or ""), fmt_date(row.mtime), visual(row.path)))
             count += 1
             self.iid_rows[iid] = row
+            if row.is_dir:
+                self._icon_rows[iid] = self._tree_font.measure(prefix)
             if children:
                 self._arrow_rows[iid] = (depth, key)
             if not is_open:
@@ -4202,6 +4242,7 @@ class DiskAnalyzerApp(ctk.CTk):
             tree.update_idletasks()
             tree.xview_moveto(1.0)
         self._update_select_all_btn()
+        self._schedule_folder_icons()
 
     def _refresh_table_keep_view(self) -> None:
         tree = self.tree
@@ -4250,6 +4291,105 @@ class DiskAnalyzerApp(ctk.CTk):
         except OSError:
             mtime = None
         return Row(node[0], path, is_dir, t("cat_folder") if is_dir else self._type_label(path), mtime)
+
+    # ---- folder icons in the table -----------------------------------------------------------------------
+    # A ttk table can only show pictures in its first column, which is on the wrong side in Arabic. So each
+    # folder's name starts with a blank as wide as the icon, and small labels holding the icon are laid over
+    # those blanks, moved whenever the rows move.
+
+    def _folder_images(self) -> tuple | None:
+        """(normal icon, icon for a selected row, size), sized to the table's text."""
+        target = self._tree_font.metrics("linespace")
+        size = max([s for s in FOLDER_ICON_SIZES if s <= target] or FOLDER_ICON_SIZES[:1])
+        cached = getattr(self, "_folder_imgs", None)
+        if cached is None or cached[2] != size:
+            try:
+                cached = (tk.PhotoImage(master=self, file=resource_path(f"folder_{size}.png")),
+                          tk.PhotoImage(master=self, file=resource_path(f"folder_sel_{size}.png")), size)
+            except (tk.TclError, OSError):
+                cached = (None, None, 0)
+            self._folder_imgs = cached
+        return cached if cached[0] is not None else None
+
+    def _icon_gap(self) -> str:
+        """Blanks as wide as the folder icon and a small space after it."""
+        images = self._folder_images()
+        if images is None:
+            return ""
+        font, width, text = self._tree_font, images[2] + 6, ""
+        for filler in (" ", "\u200a"):  # spaces, then hair spaces for the last pixels
+            while font.measure(text + filler) <= width:
+                text += filler
+        return text
+
+    def _schedule_folder_icons(self, _event=None) -> None:
+        if getattr(self, "_icons_job", None) is None:
+            self._icons_job = self.after_idle(self._place_folder_icons)
+
+    def _place_folder_icons(self) -> None:
+        self._icons_job = None
+        tree, labels, used = self.tree, self._icon_labels, 0
+        images = self._folder_images()
+        if images is not None and self._icon_rows:
+            normal, selected, size = images
+            colors = TREE_COLORS[ctk.get_appearance_mode()]
+            chosen = set(tree.selection())
+            rows = tree.get_children()
+            top, bottom = tree.yview()
+            first = max(0, int(top * len(rows)) - 1)
+            for iid in rows[first:int(bottom * len(rows)) + 2]:
+                offset = self._icon_rows.get(iid)
+                if offset is None:
+                    continue
+                box = tree.bbox(iid, "name")
+                if not box:
+                    continue
+                x = box[0] + TREE_CELL_PAD + offset
+                if x + size > box[0] + box[2]:
+                    continue  # the column is too narrow to show it
+                if iid in chosen:
+                    image, bg = selected, colors["sel"]
+                else:
+                    tag = next((t for t in tree.item(iid, "tags") if t in ("checked", "odd", "even", "grp_a", "grp_b")),
+                               "even")
+                    image, bg = normal, colors["bg" if tag == "even" else tag]
+                if used == len(labels):
+                    labels.append(self._new_icon_label())
+                label = labels[used]
+                label.configure(image=image, bg=bg)
+                label.place(x=x, y=box[1] + (box[3] - size) // 2, width=size, height=size)
+                used += 1
+        for label in labels[used:]:
+            label.place_forget()
+
+    def _new_icon_label(self) -> tk.Label:
+        """An icon that behaves like the row under it: clicks, double clicks, menus and scrolling go to the table."""
+        label = tk.Label(self.tree, bd=0, highlightthickness=0, padx=0, pady=0)
+
+        def at(event) -> SimpleNamespace:
+            return SimpleNamespace(x=label.winfo_x() + event.x, y=label.winfo_y() + event.y, widget=self.tree,
+                                   x_root=event.x_root, y_root=event.y_root, state=event.state)
+
+        last_press = [None]
+
+        def press(event) -> None:
+            # passing the click on to the table makes Tk forget it, so a double click is recognised here
+            e = at(event)
+            if last_press[0] is not None and 0 <= event.time - last_press[0] <= 500:
+                last_press[0] = None
+                self._on_tree_double_click(e)
+                return
+            last_press[0] = event.time
+            self.tree.focus_set()
+            self.tree.event_generate("<ButtonPress-1>", x=e.x, y=e.y, state=e.state)
+            self.tree.event_generate("<ButtonRelease-1>", x=e.x, y=e.y, state=e.state)
+
+        label.bind("<ButtonPress-1>", press)
+        label.bind("<Button-3>", lambda e: self._on_tree_right_click(at(e)))
+        label.bind("<MouseWheel>", lambda e: self.tree.yview_scroll(-1 if e.delta > 0 else 1, "units"))
+        label.bind("<Button-4>", lambda e: self.tree.yview_scroll(-1, "units"))
+        label.bind("<Button-5>", lambda e: self.tree.yview_scroll(1, "units"))
+        return label
 
     def _arrow_pads(self) -> dict[str, str]:
         """The arrow (or a blank) padded to one pixel width, so names line up whatever the glyph widths."""
