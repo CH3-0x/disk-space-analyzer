@@ -37,6 +37,10 @@ A desktop app for Windows and Linux that shows what is filling your drive, so yo
 
 ![Largest files](docs/screenshots/files.png)
 
+**Largest folders.** Press the arrow next to a folder to see what is inside it, without leaving the list.
+
+![Largest folders](docs/screenshots/folders.png)
+
 **Space map.** Every folder and file is a box, sized by the space it takes, so the big ones stand out at once.
 
 ![Space map](docs/screenshots/space-map.png)
