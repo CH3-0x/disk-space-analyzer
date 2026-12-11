@@ -4330,6 +4330,8 @@ class DiskAnalyzerApp(ctk.CTk):
         def add(row: Row, depth: int, top: str) -> None:
             nonlocal count
             level, _ = check_path_safety(row.path)
+            if level == WARN and row.is_dir and is_cache_dir(row.path):
+                level = SAFE  # only its contents go, and _delete_checked does not warn about it either
             levels.add(level)
             name = os.path.basename(row.path) or row.path
             if row.keeper:
