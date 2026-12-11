@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 WINDOWS = ["test_v2", "test_fixes", "test_phase1", "test_accuracy", "test_safety2", "test_downloads",
            "test_modern", "test_caution", "test_inuse", "test_expand"]
 LINUX = ["test_linux"]
-BOTH = ["test_folder_icons", "test_hardlinks", "test_nav", "test_review", "test_review3", "test_review4", "test_select_all", "test_self_update", "test_summary_head", "test_unseen_space", "test_updates"]
+BOTH = ["test_folder_icons", "test_hardlinks", "test_nav", "test_page_rows", "test_review", "test_review3", "test_review4", "test_select_all", "test_self_update", "test_summary_head", "test_unseen_space", "test_updates"]
 
 
 def main() -> int:
