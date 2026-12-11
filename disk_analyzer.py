@@ -62,6 +62,7 @@ DUP_MIN = 5 * MB
 # marks the files already counted (about 0.3 MB for 2 million files; a set of IDs took 125 MB).
 RECORD_MASK, RECORD_MAX = (1 << 48) - 1, 1 << 34
 DUP_ROWS_MAX = 600
+REAL_DATES = 347155200  # 1981-01-01: earlier dates are placeholders (zip files and some programs write 1 Jan 1980)
 UNSEEN_MIN = 1 * GB  # a whole-drive scan mentions used space it could not see from this much
 OLD_FILE_MIN = 100 * MB
 OLD_FILE_AGE = 730 * DAY
@@ -1380,7 +1381,7 @@ class ScanWorker(threading.Thread):
             parent.children.append(node)
         if frame.size >= HISTORY_MIN:
             self.big_folders[frame.path] = frame.size
-        if not partial and frame.size >= STALE_MIN and 0 < frame.newest < self.stale_cut:
+        if not partial and frame.size >= STALE_MIN and REAL_DATES < frame.newest < self.stale_cut:
             _bounded_push(self.stale, (frame.size, frame.path, frame.files, frame.newest))
 
     def _scan(self) -> None:
@@ -1496,7 +1497,7 @@ class ScanWorker(threading.Thread):
                 frame.children.append([size, name, None])
             if size >= DUP_MIN and not frame.no_dup and not getattr(st, "st_file_attributes", 0) & _ATTR_CLOUD_PLACEHOLDER:
                 self.dup_sizes.setdefault(size, []).append(path)
-            if size >= OLD_FILE_MIN and 0 < mtime < self.old_cut:
+            if size >= OLD_FILE_MIN and REAL_DATES < mtime < self.old_cut:
                 _bounded_push(self.old_files, item)
             if ext in INSTALLER_EXTS and os.path.join(os.path.normcase(os.path.dirname(path)), "") == DOWNLOADS_PREFIX:
                 _bounded_push(self.installers, item)
