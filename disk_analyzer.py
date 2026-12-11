@@ -315,8 +315,9 @@ STRINGS: dict[str, tuple[str, str]] = {
     "ins_growth_d": ("هذه المجلدات زادت بهذا الحجم منذ فحصك في {date}",
                      "These folders grew by this much since your scan on {date}"),
     "ins_cache_t": ("ذاكرة مؤقتة وملفات مؤقتة", "Caches & temp files"),
-    "ins_cache_d": ("تعيدها البرامج عند الحاجة. يُفرَّغ المحتوى فقط ويبقى ما استُخدم في آخر يوم",
-                    "Apps recreate them. Only the contents are emptied; anything used in the last day stays"),
+    "ins_cache_d": ("تعيدها البرامج عند الحاجة. يُفرَّغ المحتوى فقط ويبقى ما استُخدم في آخر يوم، وفي Temp آخر 7 أيام",
+                    "Apps recreate them. Only the contents are emptied; anything used in the last day stays, "
+                    "in Temp the last 7 days"),
     "ins_dev_t": ("مخلفات أدوات التطوير", "Developer leftovers"),
     "ins_dev_d": ("مجلدات تبعيات وذاكرة بناء يمكن إعادة توليدها بأمر واحد",
                   "node_modules, __pycache__, build caches — regenerated with one command"),
@@ -368,8 +369,8 @@ STRINGS: dict[str, tuple[str, str]] = {
     "exp_tip": ("نصيحة", "Tip"),
     "exp_cache_1": ("نسخ مؤقتة يصنعها كل برنامج ليعمل أسرع، وليست من ملفاتك الشخصية",
                     "Temporary copies a program keeps to work faster. They are not your personal files"),
-    "exp_cache_2": ("يعيد البرنامج بناءها عند الحاجة فيكون أبطأ في أول مرة. لا نحذف ما استُخدم في آخر يوم حتى لا نزعج برنامجاً يعمل الآن",
-                    "The program rebuilds them, so it is slower the first time. Anything used in the last day is kept, so running programs are not disturbed"),
+    "exp_cache_2": ("يعيد البرنامج بناءها عند الحاجة فيكون أبطأ في أول مرة. لا نحذف ما استُخدم في آخر يوم، وفي مجلد Temp آخر 7 أيام، حتى لا نزعج برنامجاً يعمل الآن أو تثبيتاً لم ينتهِ",
+                    "The program rebuilds them, so it is slower the first time. Anything used in the last day is kept, and the last 7 days in the Temp folder, so running programs and unfinished installs are not disturbed"),
     "exp_cache_3": ("كاش الألعاب قد يسبب تقطيعاً حتى يُبنى من جديد. أفضل مكسب هو كاش برامج لم تعد تستخدمها، وعمود «آخر تعديل» يساعدك على معرفتها",
                     "Game caches can cause stutter until they are rebuilt. The best gain is caches of programs you no longer use: check the Modified column"),
     "exp_dev_1": ("مجلدات يحمّلها أو يبنيها المبرمج لمشروعه، مثل node_modules و __pycache__",
@@ -1762,6 +1763,7 @@ def trash_may_be_permanent(path: str, size: int) -> bool:
 
 
 RECENT_KEEP = DAY
+TEMP_KEEP = 7 * DAY  # the system temp folder keeps a week, like Windows' own Disk Cleanup: an install may still need it
 
 
 def _arrived(path: str, st: os.stat_result) -> float:
@@ -1772,11 +1774,12 @@ def _arrived(path: str, st: os.stat_result) -> float:
 
 
 def _cache_children(path: str, deadline: float | None = None) -> list[str] | None:
-    """What emptying a cache folder removes: everything not changed in the last day, looked at all the way down
+    """What emptying a cache folder removes: everything not changed in the last day (week, for the system temp
+    folder), looked at all the way down
     (a folder's own date does not change when a file deep inside it is edited). A subfolder goes whole only when
     nothing inside it is recent; otherwise only its old parts go. Unreadable parts and other file systems
     (mounted inside) are kept. None if the folder itself is unreadable."""
-    cutoff = time.time() - RECENT_KEEP
+    cutoff = time.time() - (TEMP_KEEP if _norm(path) in TEMP_PATHS else RECENT_KEEP)
     try:
         top_dev = os.stat(path).st_dev
     except OSError:
@@ -1825,7 +1828,7 @@ def _cache_children(path: str, deadline: float | None = None) -> list[str] | Non
 
 
 def _empty_folder(path: str, permanent: bool) -> tuple[int | None, int]:
-    """Delete a cache folder's contents but keep the folder and anything used in the last day.
+    """Delete a cache folder's contents but keep the folder and anything used recently (see _cache_children).
     Returns (remaining bytes, failures)."""
     children = _cache_children(path)
     if children is None:

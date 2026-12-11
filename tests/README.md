@@ -21,7 +21,7 @@ It runs the tests for your system (Windows or Linux) and shows which passed. The
 - test_review4: a drive that does not answer (a disconnected network drive) no longer holds up the window, an update keeps a renamed exe's name, the start-up clean-up never removes an update being downloaded, and the WSL and Docker notes say their disk files do not shrink by themselves.
 - test_safety2: system folders and other users' folders are protected, and a file that turned into a folder or a link is refused.
 - test_fixes: one copy of every duplicate is always kept, links are removed without touching what they point to, and only the chosen item is deleted from the right-click menu.
-- test_caution: nothing is ticked by default, and emptying a cache keeps what was used in the last day.
+- test_caution: nothing is ticked by default, and emptying a cache keeps what was used in the last day (the last 7 days in the Temp folder).
 - test_inuse: a file held open by another program is reported with that program's name, and answering "No" deletes nothing (Windows).
 - test_linux: Arabic text shows correctly, the in-use check works, and Linux system folders are protected (Linux).
 - test_accuracy: well-known folders are recognised and the totals on the "Free up space" screen are correct.
@@ -68,7 +68,7 @@ python tests/run_tests.py
 - test_review4: القرص الذي لا يستجيب (مثل قرص شبكة مفصول) لم يعد يؤخر فتح النافذة، والتحديث يحافظ على اسم ملف exe إن غيّره المستخدم، والتنظيف عند بدء البرنامج لا يحذف تحديثاً قيد التنزيل، وشرح WSL وDocker يوضح أن ملف القرص لا يصغر وحده.
 - test_safety2: مجلدات النظام ومجلدات المستخدمين الآخرين محمية، والملف الذي صار مجلداً أو اختصاراً يُرفض حذفه.
 - test_fixes: تبقى دائماً نسخة من كل ملف مكرر، وتُحذف الاختصارات دون المساس بما تشير إليه، ولا يُحذف من قائمة الزر الأيمن إلا العنصر المختار.
-- test_caution: لا شيء محدد مسبقاً، وتفريغ الذاكرة المؤقتة يُبقي ما استُخدم في آخر يوم.
+- test_caution: لا شيء محدد مسبقاً، وتفريغ الذاكرة المؤقتة يُبقي ما استُخدم في آخر يوم (وآخر 7 أيام في مجلد Temp).
 - test_inuse: الملف الذي يفتحه برنامج آخر يُذكر معه اسم البرنامج، والإجابة بـ«لا» لا تحذف شيئاً (Windows).
 - test_linux: العربية تظهر صحيحة، وفحص الملفات المستخدمة يعمل، ومجلدات نظام Linux محمية (Linux).
 - test_accuracy: المجلدات المعروفة يُتعرّف عليها، والمجاميع في شاشة «وفّر مساحة» صحيحة.
