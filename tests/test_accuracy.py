@@ -71,6 +71,19 @@ by_name = {os.path.basename(r.path): r for r in growth["rows"]}
 assert "NewGame" in by_name, by_name.keys()
 assert "small" not in by_name, "under-threshold folder overstated"
 assert growth["delta"] == 4 * MB, da.human_size(growth["delta"])
+# its line on "Free up space" and its explanation name the day of the scan it is compared with
+app._set_view("summary"); app.update()
+texts, todo = [], list(app.summary_view.winfo_children())
+while todo:
+    widget = todo.pop(); todo.extend(widget.winfo_children())
+    texts.append(getattr(widget, "_text", None) or (widget.cget("text") if "text" in widget.keys() else ""))
+day = da.fmt_day(growth["since"])
+assert day.split()[0] == str(time.localtime(growth["since"]).tm_mday), day
+assert da.t("ins_growth_d", date=day) in texts, [x for x in texts if x][:12]
+app._set_view("insight:growth"); app.update()
+assert any(day in str(getattr(w, "_text", "")) or day in str(w.cget("text")) for w in app.explain.winfo_children()
+           for w in [w, *w.winfo_children()] if "text" in w.keys() or hasattr(w, "_text")), "no date in the explanation"
+assert da.fmt_day(time.mktime((2020, 3, 5, 12, 0, 0, 0, 0, -1))) in ("5 Mar 2020", "5 مارس 2020")
 # deleting the grown folder removes its growth
 row = by_name["NewGame"]
 app._delete_checked(True, only=(row.path, row.size, True)); pump(lambda: app.busy is None)

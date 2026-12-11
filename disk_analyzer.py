@@ -309,9 +309,9 @@ STRINGS: dict[str, tuple[str, str]] = {
     "insights_empty": ("شغّل فحصاً لتحصل على اقتراحات تنظيف ذكية مخصصة لجهازك.",
                        "Run a scan to get smart, personalised clean-up suggestions."),
     "insights_wait": ("جارٍ الفحص... ستظهر الاقتراحات عند الانتهاء.", "Scanning… suggestions will appear when it finishes."),
-    "ins_growth_t": ("نمت منذ آخر فحص", "Grew since last scan"),
-    "ins_growth_d": ("المجلدات التي زاد حجمها بشكل ملحوظ — اكتشف ما يستهلك مساحتك بصمت",
-                     "Folders that grew noticeably — catch what is silently eating your space"),
+    "ins_growth_t": ("الزيادة منذ آخر فحص", "Added since last scan"),
+    "ins_growth_d": ("هذه المجلدات زادت بهذا الحجم منذ فحصك في {date}",
+                     "These folders grew by this much since your scan on {date}"),
     "ins_cache_t": ("ذاكرة مؤقتة وملفات مؤقتة", "Caches & temp files"),
     "ins_cache_d": ("تعيدها البرامج عند الحاجة. يُفرَّغ المحتوى فقط ويبقى ما استُخدم في آخر يوم",
                     "Apps recreate them. Only the contents are emptied; anything used in the last day stays"),
@@ -406,8 +406,8 @@ STRINGS: dict[str, tuple[str, str]] = {
                   "They may be personal files you can't get back"),
     "exp_old_3": ("افتح مكانها أولاً لتعرف ما هي، وانقل المهم منها إلى نسخة احتياطية",
                   "Open their location first to see what they are, and back up the ones that matter"),
-    "exp_growth_1": ("مجلدات زاد حجمها بشكل واضح منذ آخر فحص",
-                     "Folders that grew noticeably since the last scan"),
+    "exp_growth_1": ("مجلدات زاد حجمها بشكل واضح منذ فحصك في {date}",
+                     "Folders that grew noticeably since your scan on {date}"),
     "exp_growth_2": ("المجلد نفسه قد يكون مهماً، والأهم أن تعرف سبب الزيادة",
                      "The folder itself may matter. What counts is finding out why it grew"),
     "exp_growth_3": ("افتح المجلد لترى ما الذي يكبر، فقد يكون برنامجاً يحفظ ملفات دون أن تنتبه",
@@ -638,6 +638,23 @@ def human_size(num: float) -> str:
             return f"{num:.0f} {unit}" if unit == "B" else f"{num:.2f} {unit}"
         num /= 1024
     return f"{num:.2f} PB"
+
+
+_MONTHS = (("يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر",
+            "ديسمبر"),
+           ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"))
+
+
+def fmt_day(ts: float | None) -> str:
+    """"3 Dec" / "3 ديسمبر", with the year when it is not this year."""
+    try:
+        day = time.localtime(ts)
+    except (OSError, OverflowError, ValueError, TypeError):
+        return "—"
+    if not ts:
+        return "—"
+    text = f"{day.tm_mday} {_MONTHS[0 if LANG == 'ar' else 1][day.tm_mon - 1]}"
+    return text if day.tm_year == time.localtime().tm_year else f"{text} {day.tm_year}"
 
 
 def fmt_date(ts: float | None) -> str:
@@ -3221,7 +3238,8 @@ class DiskAnalyzerApp(ctk.CTk):
         if key.startswith("kf_"):
             lines = [(t(f"{key}_t"), t(f"{key}_d"))]
         else:
-            lines = [(t(label), t(f"exp_{key}_{n}")) for n, label in
+            since = fmt_day(self.insights.get(key, {}).get("since"))
+            lines = [(t(label), t(f"exp_{key}_{n}", date=since)) for n, label in
                      ((1, "exp_what"), (2, "exp_delete"), (3, "exp_tip"))]
         anchor = "e" if is_rtl() else "w"
         for index, (label, text) in enumerate(lines):
@@ -4025,7 +4043,7 @@ class DiskAnalyzerApp(ctk.CTk):
             ins = self.insights[key]
             size = ins.get("delta", 0) if key == "growth" else sum(r.size for r in ins["rows"])
             title, desc = (t(f"{key}_t"), t(f"{key}_d")) if key.startswith("kf_") else \
-                          (t(f"ins_{key}_t"), t(f"ins_{key}_d"))
+                          (t(f"ins_{key}_t"), t(f"ins_{key}_d", date=fmt_day(ins.get("since"))))
             self._summary_row(title, desc, ("+" if key == "growth" else "") + human_size(size),
                               action=(t("sum_show"), lambda k=key: self._set_view(f"insight:{k}")))
 
