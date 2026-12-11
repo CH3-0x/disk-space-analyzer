@@ -1261,6 +1261,8 @@ class _WinDir:
         self._entries, self._pos = entries, 0
         return True
 
+    _handle = None  # stays None when the folder could not be opened
+
     def close(self) -> None:
         if self._handle is not None:
             _CloseHandle(self._handle)
