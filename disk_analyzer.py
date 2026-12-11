@@ -12,6 +12,7 @@ import queue
 import re
 import shutil
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -56,10 +57,10 @@ SNAPSHOT_INTERVAL = 1.5
 NODE_MIN = 1 * MB
 MAX_CHILDREN = 80
 DUP_MIN = 5 * MB
-# Windows: listing a folder does not say whether a file has hard links (Windows keeps one copy of most of its
-# own files in two places), and asking costs an extra call per file. So the first two files of 64 KB or more in
-# each folder are asked, and every such file is once one of them turns out to have links.
-LINK_MIN, LINK_SAMPLE = 64 * 1024, 2
+# Windows keeps one copy of most of its own files in two places (hard links). On NTFS the folder listing gives each
+# file's ID (see _WinDir), whose low 48 bits are the file's place in the drive's file table: one bit per place
+# marks the files already counted (about 0.3 MB for 2 million files; a set of IDs took 125 MB).
+RECORD_MASK, RECORD_MAX = (1 << 48) - 1, 1 << 34
 DUP_ROWS_MAX = 600
 OLD_FILE_MIN = 100 * MB
 OLD_FILE_AGE = 730 * DAY
@@ -75,6 +76,7 @@ FONT_FAMILY = "Segoe UI" if IS_WIN else "DejaVu Sans"
 
 # junctions are skipped: they would double-count or loop
 _REPARSE_TAG_MOUNT_POINT = getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", 0xA0000003)
+_REPARSE_TAG_SYMLINK = getattr(stat, "IO_REPARSE_TAG_SYMLINK", 0xA000000C)
 _ATTR_SPARSE_OR_COMPRESSED = 0x200 | 0x800
 # cloud placeholders are never read: reading would trigger a download
 _ATTR_CLOUD_PLACEHOLDER = 0x1000 | 0x40000 | 0x400000
@@ -1115,6 +1117,133 @@ if IS_WIN:
     _GetCompressedFileSizeW = _kernel32.GetCompressedFileSizeW
     _GetCompressedFileSizeW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(wintypes.DWORD)]
     _GetCompressedFileSizeW.restype = wintypes.DWORD
+    _CreateFileW = _kernel32.CreateFileW
+    _CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                             wintypes.DWORD, wintypes.HANDLE]
+    _CreateFileW.restype = wintypes.HANDLE
+    _GetFileInformationByHandleEx = _kernel32.GetFileInformationByHandleEx
+    _GetFileInformationByHandleEx.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+    _GetFileInformationByHandleEx.restype = wintypes.BOOL
+    _CloseHandle = _kernel32.CloseHandle
+    _CloseHandle.argtypes = [wintypes.HANDLE]
+    _GetVolumePathNameW = _kernel32.GetVolumePathNameW
+    _GetVolumePathNameW.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD]
+    _GetVolumeInformationW = _kernel32.GetVolumeInformationW
+    _GetVolumeInformationW.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD, ctypes.c_void_p,
+                                       ctypes.c_void_p, ctypes.c_void_p, wintypes.LPWSTR, wintypes.DWORD]
+    _GetDriveTypeW = _kernel32.GetDriveTypeW
+    _GetDriveTypeW.argtypes = [wintypes.LPCWSTR]
+    _INVALID_HANDLE = wintypes.HANDLE(-1).value
+
+
+def _local_ntfs(path: str) -> bool:
+    """True on a local NTFS drive: the file system whose file IDs are trusted to tell hard links apart
+    (network drives and ReFS may give IDs that are not unique)."""
+    if not IS_WIN or path.startswith("\\\\"):
+        return False
+    volume, fs_name = ctypes.create_unicode_buffer(1024), ctypes.create_unicode_buffer(64)
+    if not _GetVolumePathNameW(path, volume, len(volume)) or _GetDriveTypeW(volume.value) == 4:  # 4 = network
+        return False
+    if not _GetVolumeInformationW(volume.value, None, 0, None, None, None, fs_name, len(fs_name)):
+        return False
+    return fs_name.value == "NTFS"
+
+
+class _WinStat:
+    """The part of os.stat the scan uses, read from the folder listing. st_ino is the file ID."""
+    __slots__ = ("st_size", "st_mtime", "st_file_attributes", "st_ino")
+    st_mode, st_nlink, st_dev = stat.S_IFREG, 0, 0
+
+
+class _WinEntry:
+    """Stands in for os.DirEntry in the scan."""
+    __slots__ = ("name", "path", "folder", "tag", "st")
+
+    def is_symlink(self) -> bool:
+        return self.tag == _REPARSE_TAG_SYMLINK
+
+    def is_junction(self) -> bool:
+        return self.tag == _REPARSE_TAG_MOUNT_POINT
+
+    def is_dir(self, follow_symlinks: bool = True) -> bool:
+        return self.folder
+
+    def stat(self, follow_symlinks: bool = True):
+        return self.st
+
+
+class _WinDir:
+    """os.scandir for Windows that also gives each file's ID, so a file with hard links is recognised in every
+    folder it appears in without an extra call per file (os.scandir leaves the ID out). Raises OSError like it."""
+    # FILE_ID_BOTH_DIR_INFO: next entry, last write time, size, attributes, name length, reparse tag; ID at 96,
+    # name at 104
+    _HEAD = struct.Struct("<I20xq8xq8xIII")
+    _ID = struct.Struct("<q")
+    _local = threading.local()
+
+    def __init__(self, path: str):
+        self._prefix = path if path.endswith("\\") else path + "\\"
+        long_path = path if path.startswith("\\\\?\\") else "\\\\?\\" + path
+        # 1 = list the folder, 7 = let others read, write and delete, 3 = it must exist, 0x02000000 = a folder
+        handle = _CreateFileW(long_path, 1, 7, None, 3, 0x02000000, None)
+        if not handle or handle == _INVALID_HANDLE:
+            raise ctypes.WinError(ctypes.get_last_error())
+        self._handle = handle
+        self._entries: list = []
+        self._pos = 0
+        self._info_class = 11  # FileIdBothDirectoryRestartInfo, then FileIdBothDirectoryInfo (10)
+
+    def __iter__(self):
+        return self
+
+    def __next__(self) -> _WinEntry:
+        while self._pos >= len(self._entries):
+            if self._handle is None or not self._read():
+                self.close()
+                raise StopIteration
+        entry = self._entries[self._pos]
+        self._pos += 1
+        return entry
+
+    def _read(self) -> bool:
+        buf = getattr(self._local, "buf", None)
+        if buf is None:
+            buf = self._local.buf = ctypes.create_string_buffer(64 * 1024)
+        if not _GetFileInformationByHandleEx(self._handle, self._info_class, buf, len(buf)):
+            error = ctypes.get_last_error()
+            if error == 18:  # no more files
+                return False
+            raise ctypes.WinError(error)
+        self._info_class = 10
+        raw, offset, entries, prefix = buf.raw, 0, [], self._prefix
+        while True:
+            step, mtime, size, attributes, name_len, tag = self._HEAD.unpack_from(raw, offset)
+            name = raw[offset + 104:offset + 104 + name_len].decode("utf-16-le", "surrogatepass")
+            if name != "." and name != "..":
+                entry = _WinEntry()
+                entry.name, entry.path = name, prefix + name
+                entry.folder = bool(attributes & 0x10)
+                entry.tag = tag if attributes & 0x400 else 0  # for a reparse point this field holds its tag
+                entry.st = None
+                if not entry.folder:
+                    st = entry.st = _WinStat()
+                    st.st_size, st.st_file_attributes = size, attributes
+                    st.st_mtime = (mtime - 116444736000000000) / 1e7
+                    st.st_ino = self._ID.unpack_from(raw, offset + 96)[0]
+                entries.append(entry)
+            if not step:
+                break
+            offset += step
+        self._entries, self._pos = entries, 0
+        return True
+
+    def close(self) -> None:
+        if self._handle is not None:
+            _CloseHandle(self._handle)
+            self._handle = None
+
+    def __del__(self):
+        self.close()
 
 
 def _on_disk_size(path: str, st: os.stat_result) -> int:
@@ -1138,7 +1267,7 @@ def _on_disk_size(path: str, st: os.stat_result) -> int:
 
 class _Frame:
     __slots__ = ("path", "name", "it", "size", "files", "newest", "children", "junk", "in_junk", "no_dup",
-                 "link_checks", "has_links")
+)
 
     def __init__(self, path: str, name: str, it, junk: str | None, in_junk: bool, no_dup: bool = False):
         self.path, self.name, self.it = path, name, it
@@ -1148,7 +1277,6 @@ class _Frame:
         self.junk = junk
         self.in_junk = in_junk
         self.no_dup = no_dup
-        self.link_checks, self.has_links = 0, False  # Windows: see LINK_MIN
 
 
 class ScanWorker(threading.Thread):
@@ -1169,6 +1297,8 @@ class ScanWorker(threading.Thread):
         self.stale: list = []
         self.dup_sizes: dict[int, list[str]] = {}
         self.seen_links: set[tuple[int, int]] = set()
+        self.file_ids = _local_ntfs(self.root)
+        self.seen_records = bytearray()  # Windows, see RECORD_MASK
         self.big_folders: dict[str, int] = {}
         self.tree: list | None = None
 
@@ -1186,7 +1316,7 @@ class ScanWorker(threading.Thread):
 
     def _open(self, path: str, name: str, junk: str | None, in_junk: bool, no_dup: bool = False) -> _Frame | None:
         try:
-            return _Frame(path, name, os.scandir(path), junk, in_junk, no_dup)
+            return _Frame(path, name, _WinDir(path) if self.file_ids else os.scandir(path), junk, in_junk, no_dup)
         except OSError:
             self.errors += 1
             return None
@@ -1306,22 +1436,22 @@ class ScanWorker(threading.Thread):
                 self.errors += 1
                 continue
 
-            link = None
-            if st.st_nlink > 1:  # always 0 on Windows here
+            # a file with hard links is counted where it is first seen, and only there. Linux says how many
+            # names a file has; Windows (_WinDir) does not, so there every file is marked by its ID
+            if st.st_nlink > 1 or (IS_WIN and st.st_ino and (st.st_ino & RECORD_MASK) >= RECORD_MAX):
                 link = (st.st_dev, st.st_ino)
-            elif IS_WIN and st.st_size >= LINK_MIN and (frame.has_links or frame.link_checks < LINK_SAMPLE):
-                frame.link_checks += 1
-                try:
-                    full = os.stat(entry.path, follow_symlinks=False)
-                except OSError:
-                    full = None
-                if full is not None and full.st_nlink > 1:
-                    frame.has_links = True
-                    link = (full.st_dev, full.st_ino)
-            if link is not None:  # a file with hard links is counted where it is first seen, and only there
                 if link in self.seen_links:
                     continue
                 self.seen_links.add(link)
+            elif IS_WIN and st.st_ino:
+                record = st.st_ino & RECORD_MASK
+                byte, bit = record >> 3, 1 << (record & 7)
+                seen = self.seen_records
+                if byte >= len(seen):
+                    seen.extend(bytes(byte - len(seen) + 65536))
+                if seen[byte] & bit:
+                    continue
+                seen[byte] |= bit
             path, name = entry.path, entry.name
             size = _on_disk_size(path, st)
             mtime = st.st_mtime
