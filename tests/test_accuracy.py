@@ -10,6 +10,8 @@ assert da.junk_kind(os.path.join(home, "Documents", "cache"), "cache") is None
 assert da.junk_kind(os.path.join(local, "SomeApp", "Cache"), "Cache") == "cache"
 assert da.junk_kind(os.path.join(local, "Py", "site-packages", "django", "core", "cache"), "cache") is None
 assert da.junk_kind(os.path.join("D:\\", "Games", "x", "shadercache"), "shadercache") == "cache"  # specific names stay
+assert da.junk_kind(os.path.join(local, "NVIDIA", "DXCache"), "DXCache") == "cache"  # graphics driver shader caches
+assert da.junk_kind(os.path.join(local, "NVIDIA", "GLCache"), "GLCache") == "cache"
 assert da.junk_kind(os.path.join(home, ".gradle"), ".gradle") is None
 assert da.junk_kind(os.path.join(home, "proj", ".gradle"), ".gradle") == "dev"
 assert "bak" not in da.LOG_EXTS and "old" not in da.LOG_EXTS

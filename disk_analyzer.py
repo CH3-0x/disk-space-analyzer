@@ -531,6 +531,7 @@ LOG_EXTS = {"log", "etl"}
 
 CACHE_DIR_NAMES = {"cache", "caches", "code cache", "gpucache", "cache2", "shadercache", "dawncache",
                    "grshadercache", "graphitedawncache", "inetcache", "crashdumps", "d3dscache",
+                   "dxcache", "glcache",  # graphics drivers (NVIDIA, AMD) keep compiled shaders here
                    "temp", "tmp"}
 DEV_DIR_NAMES = {"node_modules", "__pycache__", ".gradle", ".pytest_cache", ".mypy_cache", ".ruff_cache",
                  ".next", ".nuxt", ".tox", ".parcel-cache", ".turbo", ".angular", ".dart_tool"}
