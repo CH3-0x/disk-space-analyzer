@@ -3862,8 +3862,9 @@ class DiskAnalyzerApp(ctk.CTk):
             items = sorted(items, key=lambda it: it[0], reverse=True)
             return [Row(s, p, True, f"{n:,}", newest) for s, p, n, newest in items if allowed(p, allow_warn)]
 
-        def file_rows(items) -> list[Row]:
-            return [Row(s, p, False, None, m) for s, p, m in sorted(items, reverse=True) if allowed(p)]
+        def file_rows(items, allow_warn: bool = True) -> list[Row]:
+            return [Row(s, p, False, None, m) for s, p, m in sorted(items, reverse=True)
+                    if s > 0 and allowed(p, allow_warn)]
 
         def outermost(items) -> list:
             kept: list = []
@@ -3877,7 +3878,7 @@ class DiskAnalyzerApp(ctk.CTk):
             "dev": {"rows": folder_rows(info["junk"]["dev"]), "info_col": "col_files"},
             "installers": {"rows": file_rows(info["installers"]), "info_col": "col_type"},
             "stale": {"rows": folder_rows(outermost(info["stale"]), allow_warn=False), "info_col": "col_files"},
-            "old": {"rows": file_rows(info["old_files"]), "info_col": "col_type"},
+            "old": {"rows": file_rows(info["old_files"], allow_warn=False), "info_col": "col_type"},
             "dumps": {"rows": file_rows(info["dumps"]), "info_col": "col_type"},
         }
 
