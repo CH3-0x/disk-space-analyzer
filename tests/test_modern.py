@@ -9,6 +9,8 @@ as_app_data(os.path.join(tmp, "app"))
 for i in range(3):
     os.makedirs(os.path.join(tmp, "app", "Cache"), exist_ok=True)
     open(os.path.join(tmp, "app", "Cache", f"f{i}.bin"), "wb").write(os.urandom(2 * da.MB))
+    two_days = time.time() - 2 * da.DAY  # a cache counts only what emptying it removes: not today's files
+    os.utime(os.path.join(tmp, "app", "Cache", f"f{i}.bin"), (two_days, two_days))
 
 app = da.DiskAnalyzerApp(); app.update()
 def pump(cond, timeout=30):

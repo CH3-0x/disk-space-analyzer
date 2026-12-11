@@ -1176,7 +1176,7 @@ def _local_ntfs(path: str) -> bool:
 
 class _WinStat:
     """The part of os.stat the scan uses, read from the folder listing. st_ino is the file ID."""
-    __slots__ = ("st_size", "st_mtime", "st_file_attributes", "st_ino")
+    __slots__ = ("st_size", "st_mtime", "st_birthtime", "st_file_attributes", "st_ino")
     st_mode, st_nlink, st_dev = stat.S_IFREG, 0, 0
 
 
@@ -1200,9 +1200,9 @@ class _WinEntry:
 class _WinDir:
     """os.scandir for Windows that also gives each file's ID, so a file with hard links is recognised in every
     folder it appears in without an extra call per file (os.scandir leaves the ID out). Raises OSError like it."""
-    # FILE_ID_BOTH_DIR_INFO: next entry, last write time, size, attributes, name length, reparse tag; ID at 96,
-    # name at 104
-    _HEAD = struct.Struct("<I20xq8xq8xIII")
+    # FILE_ID_BOTH_DIR_INFO: next entry, creation time, last write time, size, attributes, name length, reparse
+    # tag; ID at 96, name at 104
+    _HEAD = struct.Struct("<I4xq8xq8xq8xIII")
     _ID = struct.Struct("<q")
     _local = threading.local()
 
@@ -1242,7 +1242,7 @@ class _WinDir:
         self._info_class = 10
         raw, offset, entries, prefix = buf.raw, 0, [], self._prefix
         while True:
-            step, mtime, size, attributes, name_len, tag = self._HEAD.unpack_from(raw, offset)
+            step, born, mtime, size, attributes, name_len, tag = self._HEAD.unpack_from(raw, offset)
             name = raw[offset + 104:offset + 104 + name_len].decode("utf-16-le", "surrogatepass")
             if name != "." and name != "..":
                 entry = _WinEntry()
@@ -1254,6 +1254,7 @@ class _WinDir:
                     st = entry.st = _WinStat()
                     st.st_size, st.st_file_attributes = size, attributes
                     st.st_mtime = (mtime - 116444736000000000) / 1e7
+                    st.st_birthtime = (born - 116444736000000000) / 1e7
                     st.st_ino = self._ID.unpack_from(raw, offset + 96)[0]
                 entries.append(entry)
             if not step:
@@ -1294,11 +1295,14 @@ def _on_disk_size(path: str, st: os.stat_result) -> int:
 
 class _Frame:
     __slots__ = ("path", "name", "it", "size", "files", "newest", "children", "junk", "in_junk", "no_dup",
-)
+                 "keep_cut", "kept", "kept_files")
 
-    def __init__(self, path: str, name: str, it, junk: str | None, in_junk: bool, no_dup: bool = False):
+    def __init__(self, path: str, name: str, it, junk: str | None, in_junk: bool, no_dup: bool = False,
+                 keep_cut: float = 0.0):
         self.path, self.name, self.it = path, name, it
         self.size = self.files = 0
+        self.keep_cut = keep_cut  # inside a cache: what arrived or changed after this stays when it is emptied
+        self.kept = self.kept_files = 0
         self.newest = 0.0
         self.children: list = []
         self.junk = junk
@@ -1334,6 +1338,7 @@ class ScanWorker(threading.Thread):
         now = time.time()
         self.old_cut = now - OLD_FILE_AGE
         self.stale_cut = now - STALE_AGE
+        self.cache_cut, self.temp_cut = now - RECENT_KEEP, now - TEMP_KEEP
 
     def run(self) -> None:
         try:
@@ -1341,9 +1346,11 @@ class ScanWorker(threading.Thread):
         except Exception as exc:
             self.q.put(("scan_error", f"{type(exc).__name__}: {exc}"))
 
-    def _open(self, path: str, name: str, junk: str | None, in_junk: bool, no_dup: bool = False) -> _Frame | None:
+    def _open(self, path: str, name: str, junk: str | None, in_junk: bool, no_dup: bool = False,
+              keep_cut: float = 0.0) -> _Frame | None:
         try:
-            return _Frame(path, name, _WinDir(path) if self.file_ids else os.scandir(path), junk, in_junk, no_dup)
+            return _Frame(path, name, _WinDir(path) if self.file_ids else os.scandir(path), junk, in_junk, no_dup,
+                          keep_cut)
         except OSError:
             self.errors += 1
             return None
@@ -1366,8 +1373,10 @@ class ScanWorker(threading.Thread):
         del children[MAX_CHILDREN:]
         node = [frame.size, frame.name, children]
 
-        if frame.junk and frame.size > 0:
-            _bounded_push(self.junk[frame.junk], (frame.size, frame.path, frame.files, frame.newest))
+        # a cache shows what emptying it removes: what was used recently stays (see _cache_children)
+        if frame.junk and frame.size - frame.kept > 0:
+            _bounded_push(self.junk[frame.junk], (frame.size - frame.kept, frame.path, frame.files - frame.kept_files,
+                                                  frame.newest))
 
         if not stack:
             self.tree = node
@@ -1376,6 +1385,9 @@ class ScanWorker(threading.Thread):
         parent = stack[-1]
         parent.size += frame.size
         parent.files += frame.files
+        if parent.keep_cut:
+            parent.kept += frame.kept
+            parent.kept_files += frame.kept_files
         if frame.newest > parent.newest:
             parent.newest = frame.newest
         if frame.size > 0:
@@ -1452,7 +1464,12 @@ class ScanWorker(threading.Thread):
                     in_junk = frame.in_junk or junk is not None
                     no_dup = (frame.no_dup or in_junk or _no_dup_name(entry.name)
                               or os.path.normcase(entry.path) in _NO_DUP_ROOTS)
-                    child = self._open(entry.path, entry.name, junk, in_junk, no_dup)
+                    if junk == "cache":
+                        keep_cut = self.temp_cut if os.path.normcase(os.path.normpath(entry.path)) in TEMP_PATHS \
+                            else self.cache_cut
+                    else:
+                        keep_cut = frame.keep_cut
+                    child = self._open(entry.path, entry.name, junk, in_junk, no_dup, keep_cut)
                     if child is not None:
                         stack.append(child)
                     continue
@@ -1488,6 +1505,9 @@ class ScanWorker(threading.Thread):
             frame.files += 1
             if mtime > frame.newest:
                 frame.newest = mtime
+            if frame.keep_cut and max(mtime, _arrived(path, st)) > frame.keep_cut:
+                frame.kept += size
+                frame.kept_files += 1
 
             item = (size, path, mtime)
             _bounded_push(self.heaps["all"], item)
