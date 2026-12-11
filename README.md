@@ -27,6 +27,7 @@ A desktop app for Windows and Linux that shows what is filling your drive, so yo
 - Explains each suggestion in plain words: what the files are and what happens if you delete them.
 - Finds duplicate files by comparing their contents, not their names.
 - Shows which folders grew since your last scan.
+- On a whole drive, says how much used space the scan could not see, such as restore points.
 - Select all with one button, or pick items one by one; nothing is selected for you.
 - Moves files to the trash, or deletes them permanently.
 - Works in English and Arabic, in a light or dark theme.
