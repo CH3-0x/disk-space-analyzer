@@ -112,6 +112,7 @@ STRINGS: dict[str, tuple[str, str]] = {
     "legend_folders": ("مجلدات", "Folders"),
     "dark_mode": ("الوضع الليلي", "Dark mode"),
     "search_ph": ("بحث بالاسم أو المسار", "Search by name or path…"),
+    "search_none": ("لا شيء في هذه الصفحة يطابق «{q}»", "Nothing on this page matches “{q}”"),
     "export": ("⤓  تصدير CSV", "⤓  Export CSV"),
     "menu_updates": ("التحقق من وجود تحديث", "Check for updates"),
     "upd_title": ("التحديثات", "Updates"),
@@ -4181,6 +4182,9 @@ class DiskAnalyzerApp(ctk.CTk):
         if remember and view != self.view:
             self._history.append(self.view)
             self._future.clear()
+        if view != self.view and self._search_text:  # a search belongs to the page it was typed on
+            self._search_text = ""
+            self.search_entry.delete(0, "end")
         self.view = view
         self.sort_col, self.sort_reverse = "size", True
         self._show_view_widgets()
@@ -4373,6 +4377,13 @@ class DiskAnalyzerApp(ctk.CTk):
 
         for row in self._view_rows():
             add(row, 0, row.path)
+        if not count and self._search_text.strip():
+            query, self._search_text = self._search_text, ""
+            hidden = bool(self._view_rows())
+            self._search_text = query
+            if hidden:  # a line only, like map_other: nothing can check or delete it
+                tree.insert("", "end", tags=["even", "other"], values=(
+                    "", self._icon_gap() + visual(t("search_none", q=query.strip())), "", "", "", ""))
         self._about_key = None
         self._update_legend(levels)
 
