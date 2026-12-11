@@ -56,6 +56,10 @@ SNAPSHOT_INTERVAL = 1.5
 NODE_MIN = 1 * MB
 MAX_CHILDREN = 80
 DUP_MIN = 5 * MB
+# Windows: listing a folder does not say whether a file has hard links (Windows keeps one copy of most of its
+# own files in two places), and asking costs an extra call per file. So the first two files of 64 KB or more in
+# each folder are asked, and every such file is once one of them turns out to have links.
+LINK_MIN, LINK_SAMPLE = 64 * 1024, 2
 DUP_ROWS_MAX = 600
 OLD_FILE_MIN = 100 * MB
 OLD_FILE_AGE = 730 * DAY
@@ -1132,7 +1136,8 @@ def _on_disk_size(path: str, st: os.stat_result) -> int:
 
 
 class _Frame:
-    __slots__ = ("path", "name", "it", "size", "files", "newest", "children", "junk", "in_junk", "no_dup")
+    __slots__ = ("path", "name", "it", "size", "files", "newest", "children", "junk", "in_junk", "no_dup",
+                 "link_checks", "has_links")
 
     def __init__(self, path: str, name: str, it, junk: str | None, in_junk: bool, no_dup: bool = False):
         self.path, self.name, self.it = path, name, it
@@ -1142,6 +1147,7 @@ class _Frame:
         self.junk = junk
         self.in_junk = in_junk
         self.no_dup = no_dup
+        self.link_checks, self.has_links = 0, False  # Windows: see LINK_MIN
 
 
 class ScanWorker(threading.Thread):
@@ -1299,8 +1305,19 @@ class ScanWorker(threading.Thread):
                 self.errors += 1
                 continue
 
-            if st.st_nlink > 1:  # always 0 on Windows here: reading it would cost an extra call per file
+            link = None
+            if st.st_nlink > 1:  # always 0 on Windows here
                 link = (st.st_dev, st.st_ino)
+            elif IS_WIN and st.st_size >= LINK_MIN and (frame.has_links or frame.link_checks < LINK_SAMPLE):
+                frame.link_checks += 1
+                try:
+                    full = os.stat(entry.path, follow_symlinks=False)
+                except OSError:
+                    full = None
+                if full is not None and full.st_nlink > 1:
+                    frame.has_links = True
+                    link = (full.st_dev, full.st_ino)
+            if link is not None:  # a file with hard links is counted where it is first seen, and only there
                 if link in self.seen_links:
                     continue
                 self.seen_links.add(link)
