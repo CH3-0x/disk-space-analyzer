@@ -64,6 +64,9 @@ for view in ("insight:cache", "insight:growth"):
 app._set_view("files"); assert not app.explain.grid_info()
 app._set_view("summary")
 da.set_language("ar")
+for key, (ar, en) in da.STRINGS.items():  # one line each: longer ones are cut off at the window's width
+    if key.startswith("exp_"):
+        assert len(ar) <= 140 and len(en) <= 140, (key, len(ar), len(en))
 for text in [da.t(f"exp_{k}_{n}") for k in da.INSIGHT_ORDER for n in (1, 2, 3)]:  # no piece ends up too long
     segs = da.split_bidi_segments(text)
     assert all(len(s) < 70 for s, _ in segs if da._ARABIC_RE.search(s)), segs
