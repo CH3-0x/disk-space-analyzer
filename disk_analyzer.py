@@ -62,6 +62,7 @@ DUP_MIN = 5 * MB
 # marks the files already counted (about 0.3 MB for 2 million files; a set of IDs took 125 MB).
 RECORD_MASK, RECORD_MAX = (1 << 48) - 1, 1 << 34
 DUP_ROWS_MAX = 600
+UNSEEN_MIN = 1 * GB  # a whole-drive scan mentions used space it could not see from this much
 OLD_FILE_MIN = 100 * MB
 OLD_FILE_AGE = 730 * DAY
 STALE_MIN = 1 * GB
@@ -89,6 +90,10 @@ STRINGS: dict[str, tuple[str, str]] = {
     "bar_used": ("مستخدم {size}", "Used {size}"),
     "bar_clean": ("يمكن توفيره {size}", "Can free {size}"),
     "bar_free": ("متاح {size}", "Free {size}"),
+    "bar_unseen": ("لم يتمكن الفحص من رؤية {size} من المساحة المستخدمة، مثل ملفات النظام المحمية ونقاط الاستعادة",
+                   "The scan could not see {size} of the used space, such as protected system files and restore points"),
+    "bar_unseen_linux": ("لم يتمكن الفحص من رؤية {size} من المساحة المستخدمة، مثل الملفات التي لا يقرؤها إلا المدير",
+                         "The scan could not see {size} of the used space, such as files only an administrator can read"),
     "browse": ("اختيار مجلد", "Browse…"),
     "start": ("بدء الفحص", "Start scan"),
     "stop": ("إيقاف", "Stop"),
@@ -1483,6 +1488,14 @@ class ScanWorker(threading.Thread):
         while stack:  # only after Stop: these folders were not read to the end
             self._close(stack, partial=True)
 
+        # whole drive: used space that no readable file accounts for (protected folders, restore points, ...)
+        unseen = 0
+        if used_bytes and not stopped:
+            try:
+                unseen = max(0, shutil.disk_usage(root).used - self.total_bytes)
+            except OSError:
+                pass
+
         self.q.put(("done", {
             "results": self._snapshot(),
             "tree": self.tree,
@@ -1496,6 +1509,7 @@ class ScanWorker(threading.Thread):
             "files": self.files,
             "dirs": self.dirs,
             "bytes": self.total_bytes,
+            "unseen": unseen,
             "errors": self.errors,
             "elapsed": time.monotonic() - start,
             "stopped": stopped,
@@ -4054,6 +4068,11 @@ class DiskAnalyzerApp(ctk.CTk):
             label = RtlText(legend, font=self._font(12), text_color=MUTED, height=20)
             label.set(text)
             label.pack(side=self.start_side, padx=(6, 18) if not is_rtl() else (18, 6))
+        unseen = (self.scan_info or {}).get("unseen", 0)
+        if unseen >= UNSEEN_MIN:
+            note = RtlText(box, font=self._font(12), text_color=MUTED, height=20)
+            note.set(t("bar_unseen" if IS_WIN else "bar_unseen_linux", size=human_size(unseen)))
+            note.pack(fill="x", pady=(6, 0))
 
     def _summary_row(self, title: str, desc: str, size_text: str, var=None, action=None) -> None:
         row = ctk.CTkFrame(self.summary_view, corner_radius=12, fg_color=SURFACE_2)
