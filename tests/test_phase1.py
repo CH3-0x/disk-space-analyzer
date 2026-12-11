@@ -149,6 +149,14 @@ settings = da.load_settings(); settings["last_path"] = os.path.dirname(tmp); da.
 app = da.DiskAnalyzerApp(); app.withdraw()
 assert app.scan_info is None, "cache of another folder must not load"
 app.destroy()
+# results saved by another version wait for a new scan: its rules may differ
+settings = da.load_settings(); settings["last_path"] = tmp; da.save_settings(settings)
+data = json.load(open(cache_file, encoding="utf-8"))
+assert data["version"] == da.APP_VERSION
+data["version"] = "1.0.0"; json.dump(data, open(cache_file, "w", encoding="utf-8"))
+app = da.DiskAnalyzerApp(); app.withdraw()
+assert app.scan_info is None, "cache of another version must not load"
+app.destroy()
 
 # a corrupt cache file is ignored
 open(cache_file, "w", encoding="utf-8").write('{"root": "x", "results": 5')

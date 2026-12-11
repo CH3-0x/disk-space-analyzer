@@ -3783,7 +3783,7 @@ class DiskAnalyzerApp(ctk.CTk):
         if not self.scan_root or not self.scan_info or self.scan_info.get("stopped"):
             return
         data = {
-            "root": _norm(self.scan_root), "time": self.scan_info.get("time") or time.time(),
+            "root": _norm(self.scan_root), "time": self.scan_info.get("time") or time.time(), "version": APP_VERSION,
             "stats": [self.scanned_files, self.scanned_bytes, self.skipped],
             "results": self.results, "tree": self.tree_root,
             "insights": {k: {**ins, "rows": [list(r) for r in ins["rows"]]} for k, ins in self.insights.items()},
@@ -3796,7 +3796,8 @@ class DiskAnalyzerApp(ctk.CTk):
     def _load_scan_cache(self) -> None:
         root = os.path.abspath(os.path.expanduser(self.path_var.get().strip() or "."))
         data = _read_json(SCAN_CACHE)
-        if data.get("root") != _norm(root):
+        # another version may sort, size or warn about things differently: its results wait for a new scan
+        if data.get("root") != _norm(root) or data.get("version") != APP_VERSION:
             return
         try:
             results = self._empty_results()
