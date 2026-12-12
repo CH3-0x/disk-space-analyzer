@@ -39,7 +39,7 @@ except ImportError:
 
 
 APP_NAME = "DiskSpaceAnalyzer"
-APP_VERSION = "1.2.6"
+APP_VERSION = "1.2.7"
 RELEASES_API = "https://api.github.com/repos/CH3-0x/disk-space-analyzer/releases/latest"
 RELEASES_PAGE = "https://github.com/CH3-0x/disk-space-analyzer/releases/latest"
 RELEASES_DOWNLOAD = "https://github.com/CH3-0x/disk-space-analyzer/releases/download/"
