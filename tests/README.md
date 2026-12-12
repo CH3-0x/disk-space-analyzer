@@ -31,6 +31,7 @@ It runs the tests for your system (Windows or Linux) and shows which passed. The
 - test_downloads: old installers are found even when the Downloads folder was moved.
 - test_expand: the arrow on folder rows opens a folder in place, and a folder listed twice opens only where you click; the items inside can be ticked and deleted, protected ones never, and a folder ticked with an item inside it is counted once (Windows).
 - test_summary_head: the "Free up space" headline fits the page at the smallest window size, also when there is nothing to clean, in both languages.
+- test_system_items: the hibernation file, virtual memory, the component store and the installer cache are explained when picked, and their lines fit the window.
 - test_unseen_space: a whole-drive scan says, under the drive bar, how much used space it could not see, from 1 GB up and in both languages, with a link to Windows' storage settings on Windows; a folder scan says nothing.
 - test_folder_icons: folder and file rows show their icon on every visible row, lighter on a selected row, moving with the rows when they scroll; a click, double click or right click on the icon acts on its row; the Arabic table keeps the English column order; a click beside the tick box does not tick.
 - test_hardlinks: a file with hard links (one file reachable from two folders) is counted once in the totals, in the largest files and among duplicates. On Windows, the folder reader gives the same entries as os.scandir, plus each file's ID.
@@ -79,6 +80,7 @@ python tests/run_tests.py
 - test_downloads: ملفات التثبيت القديمة تُكتشف حتى لو نُقل مجلد التنزيلات.
 - test_expand: السهم بجانب المجلد يفتحه في مكانه، والمجلد الظاهر مرتين يُفتح حيث تضغط فقط، وما بداخله يمكن تحديده وحذفه إلا المحمي منه، والمجلد المحدد مع عنصر بداخله يُحسب مرة واحدة (Windows).
 - test_summary_head: عنوان «وفّر مساحة» يتسع للصفحة في أصغر حجم للنافذة، حتى عندما لا يوجد شيء للتنظيف، باللغتين.
+- test_system_items: ملف السبات والذاكرة الافتراضية ومخزن المكوّنات وذاكرة المثبّتات تُشرح عند اختيارها، وتتسع أسطرها للنافذة.
 - test_unseen_space: عند فحص قرص كامل يذكر البرنامج تحت شريط القرص المساحة المستخدمة التي لم يستطع رؤيتها، من 1 GB فأكثر وباللغتين، ومعها رابط لإعدادات التخزين في ويندوز، ولا يذكرها عند فحص مجلد.
 - test_folder_icons: صفوف المجلدات والملفات تُظهر أيقونتها في كل صف ظاهر، وأفتح على الصف المحدد، وتتحرك مع الصفوف عند التمرير؛ والنقر أو النقر المزدوج أو الزر الأيمن على الأيقونة يعمل على صفها؛ والجدول العربي بنفس ترتيب أعمدة الإنجليزي؛ والنقر بجانب مربع التحديد لا يحدده.
 - test_hardlinks: الملف المرتبط بروابط صلبة (ملف واحد يظهر في مجلدين) يُحسب مرة واحدة في المجموع وفي أكبر الملفات وفي المكررات. وعلى Windows يتأكد أن قارئ المجلدات يعطي نفس ما يعطيه os.scandir ومعه رقم كل ملف.

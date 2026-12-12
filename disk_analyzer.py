@@ -458,6 +458,21 @@ STRINGS: dict[str, tuple[str, str]] = {
     "kf_docker_d": ("صور وحاويات Docker، نظّفها بالأمر docker system prune. وقد لا يصغر الملف نفسه بعدها إلا بضغطه",
                     "Docker images and containers. Clean them up with: docker system prune. "
                     "The file itself may not shrink until it is compacted."),
+    "kf_hiberfil_t": ("ملف السبات", "Hibernation file"),
+    "kf_hiberfil_d": ("للسبات والتشغيل السريع، لا تحذفه. الأمر powercfg /h /type reduced يصغّره ويوقف السبات",
+                      "For hibernation and fast startup. Don't delete it. powercfg /h /type reduced shrinks it "
+                      "(no hibernation)."),
+    "kf_pagefile_t": ("الذاكرة الافتراضية", "Virtual memory"),
+    "kf_pagefile_d": ("يستخدمه ويندوز ذاكرةً إضافية، لا تحذفه. يحدد ويندوز حجمه بنفسه، وهذا الأفضل عادةً",
+                      "Windows uses it as extra memory. Don't delete it. Windows sets its size itself, "
+                      "which is usually best."),
+    "kf_winsxs_t": ("مخزن مكوّنات ويندوز", "Windows component store"),
+    "kf_winsxs_d": ("مكوّنات ويندوز ونسخها للتحديثات، لا تحذف منها يدوياً. نظّفها من الإعدادات ← التخزين ← الملفات المؤقتة",
+                    "Windows' components. Never delete by hand: use Settings → Storage → Temporary files."),
+    "kf_win_installer_t": ("ذاكرة مثبّتات ويندوز", "Windows Installer cache"),
+    "kf_win_installer_d": ("تحتاجها البرامج لتحديثها أو إزالتها، لا تحذف منها. لا توفر مايكروسوفت طريقة مدعومة لتنظيفها",
+                           "Programs need these to update or uninstall. Don't delete them; Microsoft has no "
+                           "supported cleanup."),
     "kf_vm_t": ("قرص جهاز وهمي", "Virtual machine disk"),
     "kf_vm_d": ("قرص لجهاز وهمي، احذفه من برنامج الأجهزة الوهمية إن لم تعد تحتاجه",
                 "A virtual machine's disk. Remove the VM in its app if you no longer need it."),
@@ -1062,6 +1077,10 @@ _CLOUD_DIR = re.compile(r"/(onedrive( - [^/]+)?|dropbox|google drive|icloud ?dri
 KNOWN_ITEMS = [
     ("windows_old", lambda p, n, d: d and n == "windows.old"),
     ("win_upgrade", lambda p, n, d: d and n in ("$windows.~bt", "$windows.~ws")),
+    ("hiberfil", lambda p, n, d: not d and re.fullmatch(r"[a-z]:/hiberfil\.sys", p) is not None),
+    ("pagefile", lambda p, n, d: not d and re.fullmatch(r"[a-z]:/(pagefile|swapfile)\.sys", p) is not None),
+    ("winsxs", lambda p, n, d: d and re.fullmatch(r"[a-z]:/windows/winsxs", p) is not None),
+    ("win_installer", lambda p, n, d: d and re.fullmatch(r"[a-z]:/windows/installer", p) is not None),
     ("wsl", lambda p, n, d: n == "ext4.vhdx"),
     ("docker", lambda p, n, d: n == "docker_data.vhdx" or "/dockerdesktopwsl" in p),
     ("vm", lambda p, n, d: not d and file_extension(n) in _VM_DISK_EXTS),
