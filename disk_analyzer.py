@@ -96,6 +96,32 @@ STRINGS: dict[str, tuple[str, str]] = {
     "bar_unseen_linux": ("لم يتمكن الفحص من رؤية {size} من المساحة المستخدمة، مثل الملفات التي لا يقرؤها إلا المدير",
                          "The scan could not see {size} of the used space, such as files only an administrator can read"),
     "bar_unseen_link": ("اعرف ما هي في إعدادات التخزين", "See what it is in Windows storage settings"),
+    "locked_head": ("أين قد تكون هذه المساحة", "Where this space may be"),
+    "locked_restore_t": ("نقاط الاستعادة", "Restore points"),
+    "locked_restore_d": ("نسخ تعيد الجهاز لحالة سابقة، قلّل مساحتها من حماية النظام في قائمة ابدأ",
+                         "Copies to roll Windows back. Limit their space in System protection (search Start)"),
+    "locked_search_t": ("فهرس البحث", "Search index"),
+    "locked_search_d": ("يسرّع البحث في ملفاتك، ويصغر إذا قلّلت الأماكن في «خيارات الفهرسة»",
+                        "Speeds up searching your files. Index fewer places in Indexing Options to shrink it"),
+    "locked_apps_t": ("تطبيقات المتجر", "Microsoft Store apps"),
+    "locked_apps_d": ("برامج مثبتة من المتجر، احذف ما لا تستخدمه من الإعدادات ← التطبيقات",
+                      "Apps installed from the Store. Remove unused ones in Settings → Apps"),
+    "locked_services_t": ("ملفات خدمات ويندوز", "Windows services' files"),
+    "locked_services_d": ("منها ملفات تحديثات مشتركة، تُمسح من الإعدادات ← التخزين ← الملفات المؤقتة",
+                          "Includes shared update files. Clear them in Settings → Storage → Temporary files"),
+    "locked_wer_t": ("تقارير أعطال قديمة", "Old crash reports"),
+    "locked_wer_d": ("سجلات برامج توقفت فجأة، تُمسح من الإعدادات ← التخزين ← الملفات المؤقتة",
+                     "Logs of programs that crashed. Clear them in Settings → Storage → Temporary files"),
+    "locked_bin_t": ("سلة محذوفات لا تخص حسابك", "Recycle Bins that aren't yours"),
+    "locked_bin_d": ("لويندوز نفسه أو لحسابات أخرى أو محذوفة، وغالباً صغيرة",
+                     "Windows' own, or other or deleted accounts'. Usually small"),
+    "locked_users_t": ("مجلدات حسابات غير حسابك", "Folders of other accounts"),
+    "locked_users_d": ("غالباً حسابات ينشئها ويندوز لخدماته، أو حساب شخص آخر على الجهاز",
+                       "Usually accounts Windows makes for its services, or someone else's account on this PC"),
+    "locked_recovery_t": ("أدوات استرداد ويندوز", "Windows recovery tools"),
+    "locked_recovery_d": ("يُصلح بها ويندوز نفسه عند الأعطال", "Windows uses them to repair itself"),
+    "locked_more": ("و{n} من المجلدات الأخرى لم يستطع الفحص فتحها", "And {n} more folders the scan could not open"),
+    "locked_count": ("{n} من المجلدات لم يستطع الفحص فتحها", "The scan could not open {n} folders"),
     "browse": ("اختيار مجلد", "Browse…"),
     "start": ("بدء الفحص", "Start scan"),
     "stop": ("إيقاف", "Stop"),
@@ -1158,6 +1184,34 @@ def vhd_steps(path: str, key: str) -> str:
     return t("steps_wsl_sparse" if sparse else "steps_wsl", name=name, path=path)
 
 
+# Folders Windows keeps from a normal user, where the space a drive scan could not see usually is
+LOCKED_PLACES = [
+    ("restore", re.compile(r"[a-z]:/system volume information")),
+    ("search", re.compile(r"[a-z]:/programdata/microsoft/search(/.*)?")),
+    ("apps", re.compile(r"[a-z]:/program files/windowsapps")),
+    ("services", re.compile(r"[a-z]:/windows/serviceprofiles/.+")),
+    ("wer", re.compile(r"[a-z]:/programdata/microsoft/windows/wer/.+")),
+    ("bin", re.compile(r"[a-z]:/\$recycle\.bin/.+")),  # this user's own bin opens: these are Windows' or others'
+    ("users", re.compile(r"[a-z]:/users/[^/]+")),
+    ("recovery", re.compile(r"[a-z]:/recovery")),
+]
+LOCKED_SHRINK = {"restore", "search", "apps", "services", "wer"}  # the user can make these smaller
+DENIED_MAX = 5000  # folders the scan keeps a note of not being allowed to open
+
+
+def locked_places(paths) -> tuple[list[str], int]:
+    """The known places among the folders a scan could not open, and how many other folders there were."""
+    found, others = set(), 0
+    for path in paths:
+        p = _known_form(path)
+        key = next((k for k, rule in LOCKED_PLACES if rule.fullmatch(p)), None)
+        if key:
+            found.add(key)
+        else:
+            others += 1
+    return [k for k, _ in LOCKED_PLACES if k in found], others
+
+
 _VM_DISK_EXTS = {"vmdk", "vdi", "vhd", "vhdx", "qcow2"}
 _CLOUD_DIR = re.compile(r"/(onedrive( - [^/]+)?|dropbox|google drive|icloud ?drive)(/|$)")
 KNOWN_ITEMS = [
@@ -1497,6 +1551,7 @@ class ScanWorker(threading.Thread):
         self.tree: list | None = None
 
         self.files = self.dirs = self.total_bytes = self.errors = 0
+        self.denied: list[str] = []
         self.node_min = NODE_MIN
         now = time.time()
         self.old_cut = now - OLD_FILE_AGE
@@ -1514,8 +1569,10 @@ class ScanWorker(threading.Thread):
         try:
             return _Frame(path, name, _WinDir(path) if self.file_ids else os.scandir(path), junk, in_junk, no_dup,
                           keep_cut)
-        except OSError:
+        except OSError as exc:
             self.errors += 1
+            if isinstance(exc, PermissionError) and len(self.denied) < DENIED_MAX:
+                self.denied.append(path)
             return None
 
     def _snapshot(self) -> dict:
@@ -1715,6 +1772,7 @@ class ScanWorker(threading.Thread):
             "dirs": self.dirs,
             "bytes": self.total_bytes,
             "unseen": unseen,
+            "denied": self.denied,
             "errors": self.errors,
             "elapsed": time.monotonic() - start,
             "stopped": stopped,
@@ -2625,33 +2683,33 @@ TREE_COLORS = {
     "Dark": dict(bg="#1a1e24", fg="#e6e9ee", odd="#1a1e24", head="#1f242b", head_active="#272d35",
                  head_fg="#8d97a5", sel="#3d6b79", checked="#16352a", block="#ff8a80", warn="#ffd180",
                  grp_a="#1a1e24", grp_b="#232931", keeper="#ffd54f", muted="#8d97a5"),
-    "Light": dict(bg="#ffffff", fg="#1c2330", odd="#ffffff", head="#f5f7fa", head_active="#e9edf2",
-                  head_fg="#5b6675", sel="#487B8B", checked="#e1f4e8", block="#c62828", warn="#b26a00",
-                  grp_a="#ffffff", grp_b="#f0f3f7", keeper="#9a6b00", muted="#5b6675"),
+    "Light": dict(bg="#e3e3e3", fg="#1c2330", odd="#e3e3e3", head="#d6d9dd", head_active="#cbcfd5",
+                  head_fg="#4f5967", sel="#487B8B", checked="#cfe6d7", block="#c62828", warn="#b26a00",
+                  grp_a="#e3e3e3", grp_b="#d6d9dd", keeper="#8a5f00", muted="#4f5967"),
 }
 CAT_COLORS = {"video": "#e5534b", "image": "#a371f7", "archive": "#f0883e", "program": "#4c8eda",
               "audio": "#2ea898", "document": "#7cb342", None: "#6e7781"}
 FOLDER_PALETTE = ["#3f6fb5", "#2b8a8a", "#5a8f3c", "#a8812b", "#9c4f8f", "#7058a3", "#3d8fb8", "#a65e3c"]
 OTHER_COLOR = "#4a5058"
-BG = ("#eef1f5", "#111418")
-SURFACE = ("#ffffff", "#1a1e24")
-SURFACE_2 = ("#f3f5f8", "#22272e")
-SIDEBAR = ("#e5e9ef", "#15181d")
-BORDER = ("#d9dee5", "#2b3139")
-HOVER = ("#d9dfe7", "#1f242b")
+BG = ("#d8dbdf", "#111418")
+SURFACE = ("#e3e3e3", "#1a1e24")  # light mode stays dim: white glares
+SURFACE_2 = ("#d6d9dd", "#22272e")
+SIDEBAR = ("#d0d4d9", "#15181d")
+BORDER = ("#c2c7ce", "#2b3139")
+HOVER = ("#c8ced6", "#1f242b")
 TEXT = ("#1c2330", "#e6e9ee")
-MUTED = ("#5b6675", "#8d97a5")
+MUTED = ("#4f5967", "#8d97a5")
 ACCENT = ("#3d6d7c", "#86b8c6")
 ACCENT_BTN = ("#487B8B", "#487B8B")
 ACCENT_BTN_HOVER = ("#3c6876", "#3c6876")
-ACCENT_SOFT = ("#d5e5ea", "#1e353c")
+ACCENT_SOFT = ("#c4d9df", "#1e353c")
 GOOD = ("#15803d", "#4ade80")
 BAR_FREEABLE = ("#34c26a", "#4ade80")
 DANGER = ("#c62828", "#f07167")
-DANGER_SOFT = ("#fdecec", "#3a2023")
+DANGER_SOFT = ("#eed8d8", "#3a2023")
 SIDEBAR_WIDTH = 280
 SEGMENT_STYLE = dict(fg_color=SURFACE_2, unselected_color=SURFACE_2, unselected_hover_color=HOVER,
-                     selected_color=("#c3dbe2", "#2f5560"), selected_hover_color=("#b0cfd8", "#376470"),
+                     selected_color=("#b6d0d8", "#2f5560"), selected_hover_color=("#a5c4cd", "#376470"),
                      text_color=TEXT)
 
 _VARIABLE_FONT: bool | None = None
@@ -4317,10 +4375,48 @@ class DiskAnalyzerApp(ctk.CTk):
             note = RtlText(box, font=self._font(12), text_color=MUTED, height=20)
             note.set(t("bar_unseen" if IS_WIN else "bar_unseen_linux", size=human_size(unseen)))
             note.pack(fill="x", pady=(6, 0))
+            holder = self._locked_lines(box, (self.scan_info or {}).get("denied", []))
             if IS_WIN:  # Settings → System → Storage shows restore points, hibernation and the rest, no admin needed
-                ctk.CTkButton(box, text=t("bar_unseen_link"), height=22, width=0, border_spacing=0, corner_radius=0,
+                ctk.CTkButton(holder, text=t("bar_unseen_link"), height=22, width=0, border_spacing=0, corner_radius=0,
                               font=self._font(12), fg_color="transparent", hover_color=HOVER, text_color=ACCENT,
                               command=open_storage_settings).pack(anchor="e" if is_rtl() else "w")
+
+    def _locked_lines(self, box, denied: list):
+        """Where the unseen space probably is: a card naming the known folders the scan was not allowed to open,
+        those the user can shrink first, then, after a gap, those to leave, each with what it is and what to do.
+        Gives the frame the storage link goes in."""
+        places, others = locked_places(denied)
+        anchor = "e" if is_rtl() else "w"
+        holder = box
+        if places:
+            card = ctk.CTkFrame(box, corner_radius=10, fg_color=SURFACE_2)
+            card.pack(fill="x", pady=(8, 0))
+            holder = ctk.CTkFrame(card, fg_color="transparent")
+            holder.pack(fill="x", padx=14, pady=(10, 8))
+            head = RtlText(holder, font=self._font(13, "bold"), text_color=TEXT, height=22)
+            head.set(t("locked_head"))
+            head.pack(anchor=anchor, pady=(0, 4))
+            rows = ctk.CTkFrame(holder, fg_color="transparent")  # one grid: the texts line up in both groups
+            rows.pack(fill="x")
+            title_col, desc_col = (1, 0) if is_rtl() else (0, 1)
+            rows.grid_columnconfigure(desc_col, weight=1)
+            row = 0
+            for group in ([k for k in places if k in LOCKED_SHRINK], [k for k in places if k not in LOCKED_SHRINK]):
+                for index, key in enumerate(group):
+                    gap = (10, 0) if index == 0 and row else (0, 0)  # a little space before what to leave
+                    title = RtlText(rows, font=self._font(12, "bold"), text_color=TEXT, height=22)
+                    title.set(t(f"locked_{key}_t"))
+                    title.grid(row=row, column=title_col, sticky=anchor, pady=gap)
+                    desc = RtlText(rows, font=self._font(12), text_color=MUTED, height=22)
+                    desc.set(t(f"locked_{key}_d"))
+                    desc.grid(row=row, column=desc_col, sticky=anchor, padx=(14, 0) if not is_rtl() else (0, 14),
+                              pady=gap)
+                    row += 1
+        if others:
+            more = RtlText(holder, font=self._font(12), text_color=MUTED, height=20)
+            more.set(t("locked_more" if places else "locked_count", n=f"{others:,}"))
+            more.pack(anchor=anchor, pady=(6, 0) if places else 0)
+        return holder
 
     def _summary_row(self, title: str, desc: str, size_text: str, var=None, action=None) -> None:
         row = ctk.CTkFrame(self.summary_view, corner_radius=12, fg_color=SURFACE_2)
