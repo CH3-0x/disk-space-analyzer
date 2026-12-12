@@ -22,6 +22,7 @@ It runs the tests for your system (Windows or Linux) and shows which passed. The
 - test_safety2: system folders and other users' folders are protected, and a file that turned into a folder or a link is refused.
 - test_fixes: one copy of every duplicate is always kept, links are removed without touching what they point to, and only the chosen item is deleted from the right-click menu.
 - test_caution: nothing is ticked by default, and emptying a cache keeps what was used in the last day (the last 7 days in the Temp folder).
+- test_cfa: when Windows Security's controlled folder access is on, nothing in the folders it protects is suggested for clean-up, and deleting there first says Windows will block it.
 - test_inuse: a file held open by another program is reported with that program's name, and answering "No" deletes nothing (Windows).
 - test_linux: Arabic text shows correctly, the in-use check works, and Linux system folders are protected (Linux).
 - test_accuracy: well-known folders are recognised and the totals on the "Free up space" screen are correct.
@@ -69,6 +70,7 @@ python tests/run_tests.py
 - test_safety2: مجلدات النظام ومجلدات المستخدمين الآخرين محمية، والملف الذي صار مجلداً أو اختصاراً يُرفض حذفه.
 - test_fixes: تبقى دائماً نسخة من كل ملف مكرر، وتُحذف الاختصارات دون المساس بما تشير إليه، ولا يُحذف من قائمة الزر الأيمن إلا العنصر المختار.
 - test_caution: لا شيء محدد مسبقاً، وتفريغ الذاكرة المؤقتة يُبقي ما استُخدم في آخر يوم (وآخر 7 أيام في مجلد Temp).
+- test_cfa: عندما تكون «حماية المجلدات» في أمان Windows مفعّلة، لا يُقترح تنظيف شيء داخل المجلدات التي تحميها، ويُخبرك البرنامج قبل محاولة الحذف هناك.
 - test_inuse: الملف الذي يفتحه برنامج آخر يُذكر معه اسم البرنامج، والإجابة بـ«لا» لا تحذف شيئاً (Windows).
 - test_linux: العربية تظهر صحيحة، وفحص الملفات المستخدمة يعمل، ومجلدات نظام Linux محمية (Linux).
 - test_accuracy: المجلدات المعروفة يُتعرّف عليها، والمجاميع في شاشة «وفّر مساحة» صحيحة.

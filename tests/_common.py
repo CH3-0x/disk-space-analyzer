@@ -18,6 +18,10 @@ WORK = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".work")
 os.makedirs(WORK, exist_ok=True)
 tempfile.tempdir = WORK
 
+# the tests may live in a folder Windows Security's controlled folder access guards (Desktop, Documents): the
+# machine's own setting must not change what they see, so test_cfa simulates it instead
+da._cfa_enabled = lambda: False
+
 SANDBOX = tempfile.mkdtemp(prefix="appdata_")
 da.app_data_dir = lambda: SANDBOX
 atexit.register(shutil.rmtree, SANDBOX, True)

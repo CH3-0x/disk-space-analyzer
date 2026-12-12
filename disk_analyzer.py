@@ -245,6 +245,17 @@ STRINGS: dict[str, tuple[str, str]] = {
     "dlg_lib_msg": ("ثبّت مكتبة send2trash:\npip install send2trash", "Install send2trash:\npip install send2trash"),
     "dlg_blocked_title": ("عناصر نظام محمية", "Protected system items"),
     "dlg_blocked_msg": ("تم استبعاد {n} عنصر لأنها محمية:\n\n{lines}", "{n} protected items were excluded:\n\n{lines}"),
+    "dlg_cfa_title": ("حماية المجلدات في Windows", "Windows folder protection"),
+    "dlg_cfa_msg": ("{n} من العناصر المحددة داخل مجلدات تحميها ميزة «الوصول المتحكم فيه إلى المجلدات» في أمان Windows:\n\n"
+                    "{lines}\n\nسيمنع Windows حذفها ويُظهر تنبيهاً، إلا إذا سمحت لهذا البرنامج من: أمان Windows ← "
+                    "الحماية من الفيروسات والمخاطر ← الحماية من برامج الفدية ← السماح لتطبيق.\n"
+                    "ويمكنك دائماً حذفها بنفسك من مستكشف الملفات.\n\n"
+                    "هل تحاول حذفها رغم ذلك؟ اختر «لا» لتخطيها وحذف الباقي.",
+                    "{n} of the selected items are in folders that Windows Security protects with Controlled folder "
+                    "access:\n\n{lines}\n\nWindows will block deleting them and show a notice, unless you allowed this "
+                    "app in Windows Security > Virus & threat protection > Ransomware protection > Allow an app.\n"
+                    "You can always delete them yourself in File Explorer.\n\n"
+                    "Try to delete them anyway? Choose No to skip them and delete the rest."),
     "dlg_sensitive_title": ("⚠ تحذير شديد — ملفات حساسة", "⚠ Warning — sensitive items"),
     "dlg_sensitive_msg": ("{n} من العناصر المحددة موجودة داخل مجلدات برامج أو إعدادات النظام:\n\n{lines}\n\n"
                           "قد يؤدي حذفها إلى تعطّل برامج مثبتة أو فقدان إعداداتها.\nهل أنت متأكد تماماً من المتابعة؟",
@@ -295,6 +306,7 @@ STRINGS: dict[str, tuple[str, str]] = {
     "dlg_stale_msg": ("تغيّرت {n} من الملفات المكررة منذ البحث عن المكررات، لذلك لن تُحذف:\n\n{lines}\n\nابحث عن المكررات مرة أخرى.",
                       "{n} duplicate files changed since the duplicate check, so they will not be deleted:\n\n{lines}\n\nRun the duplicate check again."),
     "err_missing": ("لم يعد الملف موجوداً", "File no longer exists"),
+    "err_cfa": ("منعته «حماية المجلدات» في أمان Windows", "Blocked by Windows Security's folder protection"),
     "err_partial": ("بعض الملفات قيد الاستخدام وتم تخطيها", "Some files are in use and were skipped"),
     "reason_root": ("جذر القرص بالكامل", "the entire drive root"),
     "reason_home": ("المجلد الشخصي للمستخدم بالكامل", "the entire user home folder"),
@@ -911,25 +923,34 @@ def _app_data_roots() -> list[str]:
 
 
 APP_DATA_PATHS = _app_data_roots()
+def _known_folder(guid: str) -> str | None:
+    """Windows: where a known folder (Downloads, Documents, ...) really is: users can move it, e.g. to OneDrive."""
+    try:
+        import ctypes
+        import uuid
+        from ctypes import wintypes
+        folder_id = ctypes.create_string_buffer(uuid.UUID(guid).bytes_le, 16)
+        get_path = ctypes.windll.shell32.SHGetKnownFolderPath
+        get_path.argtypes = [ctypes.c_void_p, wintypes.DWORD, wintypes.HANDLE, ctypes.POINTER(ctypes.c_void_p)]
+        get_path.restype = ctypes.c_long
+        free = ctypes.windll.ole32.CoTaskMemFree
+        free.argtypes = [ctypes.c_void_p]
+        buffer = ctypes.c_void_p()
+        if get_path(folder_id, 0, None, ctypes.byref(buffer)) == 0 and buffer.value:
+            path = ctypes.wstring_at(buffer.value)
+            free(buffer)
+            return path or None
+    except (OSError, AttributeError, ValueError):
+        pass
+    return None
+
+
 def downloads_dir() -> str:
     """The real Downloads folder: users can move it to another place or drive."""
     default = os.path.join(os.path.expanduser("~"), "Downloads")
     try:
         if IS_WIN:
-            import ctypes
-            import uuid
-            from ctypes import wintypes
-            folder_id = ctypes.create_string_buffer(uuid.UUID("374DE290-123F-4565-9164-39C4925E467B").bytes_le, 16)
-            get_path = ctypes.windll.shell32.SHGetKnownFolderPath
-            get_path.argtypes = [ctypes.c_void_p, wintypes.DWORD, wintypes.HANDLE, ctypes.POINTER(ctypes.c_void_p)]
-            get_path.restype = ctypes.c_long
-            free = ctypes.windll.ole32.CoTaskMemFree
-            free.argtypes = [ctypes.c_void_p]
-            buffer = ctypes.c_void_p()
-            if get_path(folder_id, 0, None, ctypes.byref(buffer)) == 0 and buffer.value:
-                path = ctypes.wstring_at(buffer.value)
-                free(buffer)
-                return path or default
+            return _known_folder("374DE290-123F-4565-9164-39C4925E467B") or default
         else:
             with open(os.path.expanduser("~/.config/user-dirs.dirs"), encoding="utf-8") as fh:
                 match = re.search(r'^XDG_DOWNLOAD_DIR="(.+)"', fh.read(), re.M)
@@ -938,6 +959,40 @@ def downloads_dir() -> str:
     except (OSError, AttributeError, ValueError):
         pass
     return default
+
+
+# Windows Security's controlled folder access (ransomware protection) blocks unknown apps from changing files in
+# these folders, and shows a notice each time. Folders a user added to it can't be read without admin rights.
+_CFA_FOLDERS = ("FDD39AD0-238F-46AF-ADB4-6C85480369C7", "33E28130-4E1E-4676-835A-98395C3BC3BB",  # Documents, Pictures
+                "18989B1D-99B5-455B-841C-AB7C74E4DDFC", "4BD8D571-6D19-48D3-BE97-422220080E43",  # Videos, Music
+                "B4BFCC3A-DB2C-424C-B029-7FE99A87C641", "1777F761-68AD-4D8A-87BD-30B759FA33DD",  # Desktop, Favorites
+                "ED4824AF-DCE4-45A8-81E2-FC7965083634", "B6EBFB86-6907-413C-9AF7-4FC2ABF07CC5",  # the Public ones
+                "2400183A-6185-49FB-A2D8-4A392A602BA3", "3214FAB5-9757-4298-BB61-92A9DEAA44FF",
+                "C4AA340D-F20F-4863-AFEF-F87EF2E6BA25")
+CFA_PATHS = _with_aliases([p for p in map(_known_folder, _CFA_FOLDERS) if p]) if IS_WIN else []
+
+
+def _cfa_enabled() -> bool:
+    """Is controlled folder access on? 2 and 4 only log, 3 guards the disk itself but not these folders."""
+    if not IS_WIN:
+        return False
+    import winreg
+    base = "SOFTWARE\\{}Microsoft\\Windows Defender\\Windows Defender Exploit Guard\\Controlled Folder Access"
+    for key in (base.format("Policies\\"), base.format("")):  # a policy set by an organisation wins
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, key) as handle:
+                return winreg.QueryValueEx(handle, "EnableControlledFolderAccess")[0] == 1
+        except OSError:
+            continue
+    return False
+
+
+def cfa_blocks(path: str, enabled: bool | None = None) -> bool:
+    """Would controlled folder access stop this app from deleting `path`?"""
+    if not CFA_PATHS or not (_cfa_enabled() if enabled is None else enabled):
+        return False
+    p = _norm(path)
+    return any(p == folder or p.startswith(folder + os.sep) for folder in CFA_PATHS)
 
 
 _NO_DUP_ROOTS = set(BLOCKED_PATHS + SENSITIVE_PATHS + TEMP_PATHS)
@@ -2071,9 +2126,9 @@ def programs_using(files: list[str]) -> list[str]:
         return []  # the warning is a help, never a reason to block or crash
 
 
-def _describe_error(exc: BaseException) -> str:
+def _describe_error(exc: BaseException, path: str = "") -> str:
     if isinstance(exc, PermissionError):
-        return t("err_in_use")
+        return t("err_cfa") if path and cfa_blocks(path) else t("err_in_use")
     if isinstance(exc, FileNotFoundError):
         return t("err_missing")
     return f"{type(exc).__name__}: {exc}"
@@ -2147,7 +2202,7 @@ def delete_worker(items: list, permanent: bool, out_q: queue.Queue, root: str | 
                 else:
                     entries.append((path, max(0, before - remaining), True, False))
                     if errors:
-                        failed.append((path, t("err_partial")))
+                        failed.append((path, t("err_cfa") if cfa_blocks(path) else t("err_partial")))
             else:
                 # measured again: results may come from an older scan, and the files may have changed since
                 now = _tree_size(path) if is_dir else _on_disk_size(path, os.stat(path, follow_symlinks=False))
@@ -2166,7 +2221,7 @@ def delete_worker(items: list, permanent: bool, out_q: queue.Queue, root: str | 
                         raise
                     entries.append((path, now, is_dir, True))
         except Exception as exc:
-            failed.append((path, _describe_error(exc)))
+            failed.append((path, _describe_error(exc, path)))
         out_q.put(("delete_progress", index, len(items), path))
     out_q.put(("delete_done", entries, failed, permanent))
 
@@ -3816,8 +3871,12 @@ class DiskAnalyzerApp(ctk.CTk):
             def inside(path) -> bool:
                 return isinstance(path, str) and _norm(path).startswith(prefix)
 
+            cfa = _cfa_enabled()
+
             def fits(key: str, row: Row) -> bool:
                 ext = file_extension(row.path)
+                if key in ("cache", "dev", "dumps") and cfa_blocks(row.path, cfa):
+                    return False
                 rule = {"cache": lambda: row.is_dir is True and is_cache_dir(row.path),
                         "dev": lambda: row.is_dir is True and junk_kind(row.path, os.path.basename(row.path)) == "dev",
                         "installers": lambda: row.is_dir is False and ext in INSTALLER_EXTS and
@@ -3885,6 +3944,12 @@ class DiskAnalyzerApp(ctk.CTk):
             level = check_path_safety(path)[0]
             return level == SAFE or (allow_warn and level == WARN)
 
+        cfa = _cfa_enabled()
+
+        def unguarded(items) -> list:
+            """Leftovers in folders Windows guards from this app: deleting them would only bring its notice."""
+            return [it for it in items if not cfa_blocks(it[1], cfa)]
+
         def folder_rows(items, allow_warn: bool = True) -> list[Row]:
             items = sorted(items, key=lambda it: it[0], reverse=True)
             return [Row(s, p, True, f"{n:,}", newest) for s, p, n, newest in items if allowed(p, allow_warn)]
@@ -3901,12 +3966,12 @@ class DiskAnalyzerApp(ctk.CTk):
             return kept
 
         ins: dict[str, dict] = {
-            "cache": {"rows": folder_rows(info["junk"]["cache"]), "info_col": "col_files"},
-            "dev": {"rows": folder_rows(info["junk"]["dev"]), "info_col": "col_files"},
+            "cache": {"rows": folder_rows(unguarded(info["junk"]["cache"])), "info_col": "col_files"},
+            "dev": {"rows": folder_rows(unguarded(info["junk"]["dev"])), "info_col": "col_files"},
             "installers": {"rows": file_rows(info["installers"]), "info_col": "col_type"},
             "stale": {"rows": folder_rows(outermost(info["stale"]), allow_warn=False), "info_col": "col_files"},
             "old": {"rows": file_rows(info["old_files"], allow_warn=False), "info_col": "col_type"},
-            "dumps": {"rows": file_rows(info["dumps"]), "info_col": "col_type"},
+            "dumps": {"rows": file_rows(unguarded(info["dumps"])), "info_col": "col_type"},
         }
 
         if previous and not info["stopped"]:
@@ -4969,6 +5034,13 @@ class DiskAnalyzerApp(ctk.CTk):
             lines = "\n".join(f"• {shorten_middle(p, 70)}  —  {t(r)}" for p, r in blocked[:8])
             dialogs.showwarning(t("dlg_blocked_title"), t("dlg_blocked_msg", n=len(blocked), lines=lines),
                                 parent=self)
+        guarded = [item for item in items if cfa_blocks(item[0])]  # nothing on Linux: CFA_PATHS is empty
+        if guarded:
+            lines = "\n".join(f"• {shorten_middle(p, 70)}" for p, _, _ in guarded[:8])
+            if not dialogs.askyesno(t("dlg_cfa_title"), t("dlg_cfa_msg", n=len(guarded), lines=lines),
+                                    icon="warning", default="no", parent=self):
+                items = [item for item in items if item not in guarded]
+                sensitive = [p for p in sensitive if not cfa_blocks(p)]
         if not items:
             self._after_check_change()
             return

@@ -125,6 +125,7 @@ A desktop app for Windows and Linux that shows what is filling your drive, so yo
 - Every item is checked again just before it is deleted. Anything that changed since the scan is skipped.
 - When removing duplicates, one copy is always kept.
 - Cache folders keep anything used in the last day; the Temp folder keeps the last 7 days.
+- If Windows Security's controlled folder access is on, nothing in the folders it protects is suggested, and the app tells you before trying to delete there.
 - Moving to the trash frees no space until you empty the trash.
 - On Linux, run the app as your normal user, not with sudo.
 
