@@ -1,5 +1,6 @@
 """A whole-drive scan says how much used space it could not see (protected folders, restore points...), under the
-drive bar of "Free up space", from 1 GB up, in both languages. A folder scan says nothing. Windows and Linux."""
+drive bar of "Free up space", from 1 GB up, in both languages, with a link to Windows' storage settings on Windows.
+A folder scan says nothing. Windows and Linux."""
 import os, queue, shutil, tempfile, threading, time
 from _common import da
 
@@ -62,7 +63,19 @@ try:
         shown = [w for w in notes() if w._text == expected]
         assert len(shown) == 1, [w._text for w in notes()][:8]
         assert shown[0].winfo_reqwidth() <= app.summary_view.winfo_width(), lang
-        print(f"{lang}: {shown[0].winfo_reqwidth()}px of {app.summary_view.winfo_width()}px")
+        # Windows: a link under it opens Settings → Storage, which breaks this space down without admin rights
+        links = [w for w in shown[0].master.winfo_children()
+                 if isinstance(w, da.ctk.CTkButton) and w.cget("text") == da.t("bar_unseen_link")]
+        assert len(links) == (1 if da.IS_WIN else 0), lang
+        if links:
+            opened = []
+            real_open, da.os.startfile = da.os.startfile, opened.append
+            try:
+                links[0].invoke()
+            finally:
+                da.os.startfile = real_open
+            assert opened == ["ms-settings:storagesense"], opened
+        print(f"{lang}: {shown[0].winfo_reqwidth()}px of {app.summary_view.winfo_width()}px, link {len(links)}")
 
     extra["bytes"] = da.GB // 2  # under UNSEEN_MIN: not worth a line
     app.path_var.set(tmp); app._start_scan()

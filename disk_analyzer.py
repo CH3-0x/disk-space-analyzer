@@ -95,6 +95,7 @@ STRINGS: dict[str, tuple[str, str]] = {
                    "The scan could not see {size} of the used space, such as protected system files and restore points"),
     "bar_unseen_linux": ("لم يتمكن الفحص من رؤية {size} من المساحة المستخدمة، مثل الملفات التي لا يقرؤها إلا المدير",
                          "The scan could not see {size} of the used space, such as files only an administrator can read"),
+    "bar_unseen_link": ("اعرف ما هي في إعدادات التخزين", "See what it is in Windows storage settings"),
     "browse": ("اختيار مجلد", "Browse…"),
     "start": ("بدء الفحص", "Start scan"),
     "stop": ("إيقاف", "Stop"),
@@ -2447,6 +2448,13 @@ def finish_update(folder: str) -> int:
     return len(left)
 
 
+def open_storage_settings() -> None:
+    try:
+        os.startfile("ms-settings:storagesense")
+    except OSError:
+        pass
+
+
 def reveal_in_file_manager(path: str) -> None:
     path = os.path.normpath(path)
     if IS_WIN:
@@ -4185,6 +4193,10 @@ class DiskAnalyzerApp(ctk.CTk):
             note = RtlText(box, font=self._font(12), text_color=MUTED, height=20)
             note.set(t("bar_unseen" if IS_WIN else "bar_unseen_linux", size=human_size(unseen)))
             note.pack(fill="x", pady=(6, 0))
+            if IS_WIN:  # Settings → System → Storage shows restore points, hibernation and the rest, no admin needed
+                ctk.CTkButton(box, text=t("bar_unseen_link"), height=22, width=0, border_spacing=0, corner_radius=0,
+                              font=self._font(12), fg_color="transparent", hover_color=HOVER, text_color=ACCENT,
+                              command=open_storage_settings).pack(anchor="e" if is_rtl() else "w")
 
     def _summary_row(self, title: str, desc: str, size_text: str, var=None, action=None) -> None:
         row = ctk.CTkFrame(self.summary_view, corner_radius=12, fg_color=SURFACE_2)
