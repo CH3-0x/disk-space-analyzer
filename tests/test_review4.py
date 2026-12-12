@@ -50,10 +50,10 @@ print("update: a renamed exe keeps its name")
 # 3) the WSL and Docker notes say the disk file does not shrink by itself
 for lang in ("ar", "en"):
     da.set_language(lang)
-    assert "wsl --shutdown" in da.t("kf_wsl_d") and "compact" in da.t("kf_wsl_d").lower()
+    assert "wsl --shutdown" in da.t("steps_wsl") and "compact vdisk" in da.t("steps_wsl")
     assert "docker system prune" in da.t("kf_docker_d")
 da.set_language("en")
-assert "compacted" in da.t("kf_docker_d")
+assert "compacted" in da.t("kf_docker_d") and "compacted" in da.t("kf_wsl_d")
 
 # 4) the start-up clean-up leaves the update folder alone once an update has started in this session
 class RunNow:  # runs the clean-up's thread at once, so the test can look right after it

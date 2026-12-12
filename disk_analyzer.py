@@ -450,14 +450,11 @@ STRINGS: dict[str, tuple[str, str]] = {
     "kf_iphone_d": ("نسخ قديمة من هاتفك، احذف القديم منها من iTunes أو تطبيق أجهزة Apple",
                     "Backups of your phone. Remove old ones from iTunes or the Apple Devices app."),
     "kf_wsl_t": ("قرص لينكس WSL", "Linux (WSL) disk"),
-    "kf_wsl_d": ("فيه نظام لينكس وملفاتك، لا تحذفه. حذف الملفات من داخل لينكس لا يصغّره وحده، بل يحتاج ضغطاً بعد "
-                 "إيقاف WSL بالأمر wsl --shutdown (ابحث عن: compact WSL disk)",
-                 "Holds your Linux system and files. Don't delete it. Deleting files inside Linux doesn't shrink it by "
-                 "itself: it has to be compacted after stopping WSL with wsl --shutdown (search: compact WSL disk)."),
+    "kf_wsl_d": ("فيه نظام لينكس وملفاتك، لا تحذفه. ولا يصغر إلا بضغطه",
+                 "Your Linux files. Don't delete it: it only shrinks when compacted."),
     "kf_docker_t": ("بيانات Docker", "Docker data"),
-    "kf_docker_d": ("صور وحاويات Docker، نظّفها بالأمر docker system prune. وقد لا يصغر الملف نفسه بعدها إلا بضغطه",
-                    "Docker images and containers. Clean them up with: docker system prune. "
-                    "The file itself may not shrink until it is compacted."),
+    "kf_docker_d": ("صور وحاويات Docker، نظّفها بالأمر docker system prune. ولا يصغر الملف إلا بضغطه",
+                    "Images and containers: clean with docker system prune. The file shrinks once compacted."),
     "kf_hiberfil_t": ("ملف السبات", "Hibernation file"),
     "kf_hiberfil_d": ("للسبات والتشغيل السريع، لا تحذفه. الأمر powercfg /h /type reduced يصغّره ويوقف السبات",
                       "For hibernation and fast startup. Don't delete it. powercfg /h /type reduced shrinks it "
@@ -473,6 +470,43 @@ STRINGS: dict[str, tuple[str, str]] = {
     "kf_win_installer_d": ("تحتاجها البرامج لتحديثها أو إزالتها، لا تحذف منها. لا توفر مايكروسوفت طريقة مدعومة لتنظيفها",
                            "Programs need these to update or uninstall. Don't delete them; Microsoft has no "
                            "supported cleanup."),
+    "about_steps": ("نسخ خطوات التصغير", "Copy shrink steps"),
+    "status_steps": ("نُسخت الخطوات، الصقها في ملف نصي واتبعها", "Steps copied. Paste them into a note and follow them."),
+    "steps_wsl": (
+        "تصغير قرص WSL للتوزيعة {name}\n{path}\n\n"
+        "إن كان فيه عمل لا تريد خسارته، احفظ نسخة أولاً (تحتاج مساحة بحجم القرص تقريباً):\n"
+        "  wsl --export {name} \"$env:USERPROFILE\\{name}-backup.tar\"\n\n"
+        "1. داخل لينكس، أخبر القرص بالمساحة الفارغة:\n  sudo fstrim -av\n"
+        "2. في PowerShell، أوقف WSL (احفظ عملك في لينكس قبلها):\n  wsl --shutdown\n"
+        "3. في نافذة طرفية مفتوحة كمدير:\n  diskpart\n  select vdisk file=\"{path}\"\n  compact vdisk\n  exit\n",
+        "Shrink the WSL disk of {name}\n{path}\n\n"
+        "If it holds work you can't lose, back it up first (needs about as much free space as the disk):\n"
+        "  wsl --export {name} \"$env:USERPROFILE\\{name}-backup.tar\"\n\n"
+        "1. Inside Linux, tell the disk which space is free:\n  sudo fstrim -av\n"
+        "2. In PowerShell, stop WSL (save your work in Linux first):\n  wsl --shutdown\n"
+        "3. In a terminal opened as administrator:\n  diskpart\n  select vdisk file=\"{path}\"\n  compact vdisk\n  exit\n"),
+    "steps_wsl_sparse": (
+        "تصغير قرص WSL للتوزيعة {name}\n{path}\n\n"
+        "هذا القرص مضبوط ليصغر وحده (sparse)، فيكفي:\n"
+        "1. داخل لينكس، أخبر القرص بالمساحة الفارغة:\n  sudo fstrim -av\n"
+        "2. في PowerShell، أوقف WSL (احفظ عملك في لينكس قبلها):\n  wsl --shutdown\n",
+        "Shrink the WSL disk of {name}\n{path}\n\n"
+        "This disk is set to shrink by itself (sparse), so this is enough:\n"
+        "1. Inside Linux, tell the disk which space is free:\n  sudo fstrim -av\n"
+        "2. In PowerShell, stop WSL (save your work in Linux first):\n  wsl --shutdown\n"),
+    "steps_docker": (
+        "تصغير قرص Docker\n{path}\n\n"
+        "1. اعرض ما يشغل المساحة، ثم احذف غير المستخدم (يحذف الصور والحاويات غير المستخدمة، فراجع القائمة التي يعرضها):\n"
+        "  docker system df\n  docker system prune\n"
+        "2. أغلق Docker Desktop (قد تصغّر إصداراته الحديثة القرص وحدها عند الإغلاق)، ثم في PowerShell:\n  wsl --shutdown\n"
+        "3. إن بقي كبيراً، في نافذة طرفية مفتوحة كمدير:\n  diskpart\n  select vdisk file=\"{path}\"\n  compact vdisk\n  exit\n",
+        "Shrink Docker's disk\n{path}\n\n"
+        "1. See what takes the space, then remove what is unused (this deletes unused images and containers, so check "
+        "the list it shows):\n  docker system df\n  docker system prune\n"
+        "2. Quit Docker Desktop (recent versions may shrink the disk by themselves when you quit), then in PowerShell:\n"
+        "  wsl --shutdown\n"
+        "3. If it is still big, in a terminal opened as administrator:\n  diskpart\n  select vdisk file=\"{path}\"\n"
+        "  compact vdisk\n  exit\n"),
     "kf_vm_t": ("قرص جهاز وهمي", "Virtual machine disk"),
     "kf_vm_d": ("قرص لجهاز وهمي، احذفه من برنامج الأجهزة الوهمية إن لم تعد تحتاجه",
                 "A virtual machine's disk. Remove the VM in its app if you no longer need it."),
@@ -1072,6 +1106,58 @@ def check_path_safety(path: str) -> tuple[str, str]:
     return max((_check_one(p) for p in _path_forms(path)), key=lambda result: _SEVERITY[result[0]])
 
 
+def _known_form(path: str) -> str:
+    return os.path.normpath(path).replace("\\", "/").lower()
+
+
+@functools.lru_cache(maxsize=1)
+def wsl_disks() -> dict[str, str]:
+    """Each WSL disk this user has (in _known_form) and the name of its Linux distro, from the registry."""
+    disks: dict[str, str] = {}
+    if not IS_WIN:
+        return disks
+    import winreg
+    try:
+        root = winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Software\\Microsoft\\Windows\\CurrentVersion\\Lxss")
+    except OSError:
+        return disks
+    with root:
+        index = 0
+        while True:
+            try:
+                sub = winreg.EnumKey(root, index)
+            except OSError:
+                break
+            index += 1
+            try:
+                with winreg.OpenKey(root, sub) as key:
+                    name = str(winreg.QueryValueEx(key, "DistributionName")[0])
+                    base = str(winreg.QueryValueEx(key, "BasePath")[0])
+                    try:
+                        vhd = str(winreg.QueryValueEx(key, "VhdFileName")[0])
+                    except OSError:
+                        vhd = "ext4.vhdx"
+            except OSError:
+                continue
+            if base.startswith("\\\\?\\"):
+                base = base[4:]
+            disks[_known_form(os.path.join(base, vhd))] = name
+    return disks
+
+
+def vhd_steps(path: str, key: str) -> str:
+    """What to do, step by step, to give a WSL or Docker disk's free space back to Windows: for the user to
+    follow. The app runs none of it (it would stop their Linux, and compacting needs an administrator)."""
+    if key == "docker":
+        return t("steps_docker", path=path)
+    name = wsl_disks().get(_known_form(path)) or "<name>"
+    try:
+        sparse = getattr(os.stat(path), "st_file_attributes", 0) & 0x200  # FILE_ATTRIBUTE_SPARSE_FILE
+    except OSError:
+        sparse = 0
+    return t("steps_wsl_sparse" if sparse else "steps_wsl", name=name, path=path)
+
+
 _VM_DISK_EXTS = {"vmdk", "vdi", "vhd", "vhdx", "qcow2"}
 _CLOUD_DIR = re.compile(r"/(onedrive( - [^/]+)?|dropbox|google drive|icloud ?drive)(/|$)")
 KNOWN_ITEMS = [
@@ -1081,8 +1167,10 @@ KNOWN_ITEMS = [
     ("pagefile", lambda p, n, d: not d and re.fullmatch(r"[a-z]:/(pagefile|swapfile)\.sys", p) is not None),
     ("winsxs", lambda p, n, d: d and re.fullmatch(r"[a-z]:/windows/winsxs", p) is not None),
     ("win_installer", lambda p, n, d: d and re.fullmatch(r"[a-z]:/windows/installer", p) is not None),
-    ("wsl", lambda p, n, d: n == "ext4.vhdx"),
-    ("docker", lambda p, n, d: n == "docker_data.vhdx" or "/dockerdesktopwsl" in p),
+    # Docker Desktop keeps its disks in a WSL distro of its own (docker-desktop), so it comes before WSL
+    ("docker", lambda p, n, d: n == "docker_data.vhdx" or "/dockerdesktopwsl" in p
+     or "/appdata/local/docker/wsl/" in p + "/" or wsl_disks().get(p, "").startswith("docker-desktop")),
+    ("wsl", lambda p, n, d: n == "ext4.vhdx" or p in wsl_disks()),
     ("vm", lambda p, n, d: not d and file_extension(n) in _VM_DISK_EXTS),
     ("steam", lambda p, n, d: "/steamapps/" in p + "/"),
     ("epic", lambda p, n, d: "/epic games/" in p + "/"),
@@ -1104,7 +1192,7 @@ KNOWN_ITEMS = [
 
 
 def identify(path: str, is_dir: bool) -> str | None:
-    p = os.path.normpath(path).replace("\\", "/").lower()
+    p = _known_form(path)
     name = p.rsplit("/", 1)[-1]
     return next((key for key, test in KNOWN_ITEMS if test(p, name, is_dir)), None)
 
@@ -3301,8 +3389,10 @@ class DiskAnalyzerApp(ctk.CTk):
         self.about_title = RtlText(self.about_line, font=self._font(12, "bold"), text_color=ACCENT, height=22)
         self.about_desc = RtlText(self.about_line, font=self._font(12), height=22)
         self.about_title.pack(side=self.start_side)
-        self.about_desc.pack(side=self.start_side, padx=10)
-        self._about_key = None
+        self.about_steps = ctk.CTkButton(self.about_line, text="", height=24, font=self._font(12),
+                                         fg_color="transparent", border_width=1, border_color=BORDER,
+                                         hover_color=HOVER, text_color=TEXT, command=self._copy_steps)
+        self._about_key = self._about_path = None
         self._legend_levels: set = set()
         self.legend_rows = {}
         for level in (BLOCK, WARN):
@@ -3323,8 +3413,16 @@ class DiskAnalyzerApp(ctk.CTk):
         for row in self.legend_rows.values():
             row.pack_forget()
         if self._about_key:
-            self.about_title.set(t(f"kf_{self._about_key}_t"))
+            title = t(f"kf_{self._about_key}_t")
+            distro = wsl_disks().get(_known_form(self._about_path)) if self._about_key == "wsl" else None
+            self.about_title.set(f"{title}: {distro}" if distro else title)
             self.about_desc.set(t(f"kf_{self._about_key}_d"))
+            self.about_steps.pack_forget()
+            self.about_desc.pack_forget()
+            if self._about_key in ("wsl", "docker") and self._about_path.lower().endswith(".vhdx"):
+                self.about_steps.configure(text=t("about_steps"))  # packed before the text, so it always shows
+                self.about_steps.pack(side=self.end_side, padx=4)
+            self.about_desc.pack(side=self.start_side, padx=10)
             self.about_line.pack(fill="x", padx=12, pady=(0, 4))
         for level in shown:
             self.legend_rows[level].pack(fill="x", padx=12, pady=(0, 2))
@@ -3364,9 +3462,16 @@ class DiskAnalyzerApp(ctk.CTk):
     def _on_tree_select(self, _event=None) -> None:
         rows = self._selected_rows()
         key = identify(rows[0].path, rows[0].is_dir) if len(rows) == 1 else None
-        if key != self._about_key:
-            self._about_key = key
+        path = rows[0].path if key else None
+        if (key, path) != (self._about_key, self._about_path):
+            self._about_key, self._about_path = key, path
             self._update_legend()
+
+    def _copy_steps(self) -> None:
+        if self._about_key in ("wsl", "docker") and self._about_path:
+            self.clipboard_clear()
+            self.clipboard_append(vhd_steps(self._about_path, self._about_key))
+            self._set_status("status_steps")
 
     def _build_bottom_bar(self) -> None:
         s, e = self.start_side, self.end_side
